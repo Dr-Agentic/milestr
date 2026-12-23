@@ -42,6 +42,28 @@ To confirm the installed version, check the package metadata:
 npm list -g milestr    # → milestr@1.2.1
 ```
 
+### Keep the skill in sync
+
+Milestr ships its agent skill (`SKILL.md`) inside the npm package at `dist/skill/`. After upgrading the CLI (`npm install -g milestr@latest`), refresh the copy your agent framework has installed so it matches the binary:
+
+```bash
+# First-time install into a framework's skill folder (writes <target>/milestr-dashboard/SKILL.md)
+milestr --agent operator install-skill --target ~/.hermes/skills/productivity
+
+# Preview into a temp dir before committing to a real skill folder
+milestr --agent operator install-skill --target /tmp/preview
+
+# Refresh an installed copy after an upgrade (overwrites only with --force)
+milestr --agent operator update-skill --target ~/.hermes/skills/productivity --force
+```
+
+- `--skill-name <name>` changes the folder name (default `milestr-dashboard`; use `milestr-cli` if your copy was installed under that name).
+- `install-skill` refuses to overwrite an existing copy unless `--force` is passed.
+- `update-skill` is a no-op when the installed copy already matches the bundle. When it differs, it refuses unless `--force` is passed (or you confirm the prompt in an interactive terminal).
+- A successful `update-skill` writes a `CHANGE:` row to `dashboard.log` when `--target` is inside a Milestr instance (a directory containing `data.json`), otherwise to a sibling `<target>/skill-update.log`.
+- Without `--target`, Milestr picks a default skill folder for a detected framework (`~/.hermes/skills/productivity`, `~/.claude/skills`, or `~/.codex/skills`), falling back to the current directory.
+- Both commands print the installed path and the skill version.
+
 ### Requirements
 
 - **Node.js ≥ 22** (Active LTS). Earlier versions are not supported.

@@ -375,6 +375,15 @@ This file's `version` frontmatter MUST match `package.json`'s `version`. The CI 
 
 When you bump `package.json` for a release, bump `version:` in this file in the same commit. The CI workflow runs `npm run check-skill-version` and fails the build if the two diverge.
 
+The npm package bundles this file at `dist/skill/SKILL.md`. To install or refresh the copy in your framework's skill directory from the installed CLI (instead of fetching it by hand), use:
+
+```bash
+milestr --agent <your-agent-name> install-skill --target <skills-dir> [--skill-name milestr-dashboard] [--force]
+milestr --agent <your-agent-name> update-skill   --target <skills-dir> [--skill-name milestr-dashboard] [--force]
+```
+
+`install-skill` refuses to overwrite an existing copy unless `--force`. `update-skill` does nothing if the installed copy matches the bundle, and otherwise overwrites only with `--force` (logging a `CHANGE:` row). Both print the installed path and skill version.
+
 ## Where to find more
 
 - Public repo: https://github.com/Dr-Agentic/milestr
