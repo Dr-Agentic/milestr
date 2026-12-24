@@ -44,7 +44,7 @@ npm list -g milestr    # → milestr@1.2.1
 
 ### Keep the skill in sync
 
-Milestr ships its agent skill (`SKILL.md`) inside the npm package at `dist/skill/`. After upgrading the CLI (`npm install -g milestr@latest`), refresh the copy your agent framework has installed so it matches the binary:
+Milestr ships its agent skill (`skills/milestr-dashboard/SKILL.md`) inside the npm package at `dist/skill/`. After upgrading the CLI (`npm install -g milestr@latest`), refresh the copy your agent framework has installed so it matches the binary:
 
 ```bash
 # First-time install into a framework's skill folder (writes <target>/milestr-dashboard/SKILL.md)
@@ -154,7 +154,7 @@ The dashboard ships with five views:
 
 - [User Guide](docs/user-guide.md)
 - [Developer Guide](docs/developer-guide.md)
-- [Agent Skill](SKILL.md)
+- [Agent Skill](skills/milestr-dashboard/SKILL.md)
 
 ---
 

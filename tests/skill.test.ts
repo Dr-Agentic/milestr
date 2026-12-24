@@ -126,7 +126,7 @@ for (const entry of ['dist', 'src'] as const) {
     beforeEach(async () => {
       workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'milestr-skill-'));
       target = path.join(workspace, 'preview');
-      bundled = await fs.readFile(path.join(repoRoot, 'SKILL.md'), 'utf8');
+      bundled = await fs.readFile(path.join(repoRoot, 'skills', 'milestr-dashboard', 'SKILL.md'), 'utf8');
     });
 
     afterEach(async () => {

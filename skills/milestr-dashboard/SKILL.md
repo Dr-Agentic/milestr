@@ -23,7 +23,7 @@ This file is the agent-use guide for any agent that operates a Milestr dashboard
 
 **The portable rule:** this file's `description:` frontmatter lists the trigger phrases ("create a milestone", "log KPI value", etc.). Any framework that supports skill loading can match on those and inject this file's contents into agent context when the user prompt matches.
 
-For the simplest case — an agent that has no skill loader — just point the agent at `SKILL.md` in the repo and let it read the file directly. The conventions and CLI recipes in here are language-agnostic.
+For the simplest case — an agent that has no skill loader — just point the agent at `skills/milestr-dashboard/SKILL.md` in the repo and let it read the file directly. The conventions and CLI recipes in here are language-agnostic.
 
 The skill version tracks the engine version. After every `git pull` on the engine repo, re-read this file or re-run your framework's skill refresh procedure.
 

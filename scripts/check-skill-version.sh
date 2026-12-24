@@ -18,7 +18,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PACKAGE_JSON="${REPO_ROOT}/package.json"
-SKILL_MD="${REPO_ROOT}/SKILL.md"
+SKILL_MD="${REPO_ROOT}/skills/milestr-dashboard/SKILL.md"
 
 if [[ ! -f "${PACKAGE_JSON}" ]]; then
   echo "ERROR: ${PACKAGE_JSON} not found." >&2

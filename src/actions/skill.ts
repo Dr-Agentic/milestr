@@ -58,7 +58,7 @@ export function readSkillVersion(content: string): string | null {
  * Locates the bundled skill. Candidates, in order:
  *   1. MILESTR_SKILL_BUNDLE (override, mainly for tests)
  *   2. <package>/dist/skill   (compiled: __dirname is dist/actions)
- *   3. <repo>/SKILL.md        (running from source via tsx: __dirname is src/actions)
+ *   3. <repo>/skills/milestr-dashboard  (running from source via tsx: __dirname is src/actions)
  */
 export async function resolveBundledSkill(): Promise<BundledSkill> {
   const candidates: string[] = [];
@@ -75,23 +75,24 @@ export async function resolveBundledSkill(): Promise<BundledSkill> {
   }
 
   const repoRoot = path.resolve(__dirname, '..', '..');
-  if (await exists(path.join(repoRoot, SKILL_FILE))) {
-    const content = await fs.readFile(path.join(repoRoot, SKILL_FILE), 'utf8');
-    return { dir: repoRoot, version: readSkillVersion(content) ?? MILESTR_VERSION };
+  const sourceSkillDir = path.join(repoRoot, 'skills', DEFAULT_SKILL_NAME);
+  if (await exists(path.join(sourceSkillDir, SKILL_FILE))) {
+    const content = await fs.readFile(path.join(sourceSkillDir, SKILL_FILE), 'utf8');
+    return { dir: sourceSkillDir, version: readSkillVersion(content) ?? MILESTR_VERSION };
   }
 
   throw new CliError('Bundled skill not found. Reinstall milestr (npm install -g milestr@latest) or run npm run build from source.');
 }
 
 /** Relative paths of every file in the bundled skill (SKILL.md + bundled dirs). */
-async function listBundleFiles(bundleDir: string, fromSourceRoot: boolean): Promise<string[]> {
+async function listBundleFiles(bundleDir: string): Promise<string[]> {
   const files: string[] = [SKILL_FILE];
   for (const dir of BUNDLED_DIRS) {
     const abs = path.join(bundleDir, dir);
     if (!(await isDirectory(abs))) continue;
-    // When falling back to the repo root, scripts/ is engine tooling, not skill
-    // content, unless explicitly marked with a .skill-bundle file.
-    if (fromSourceRoot && dir === 'scripts' && !(await exists(path.join(abs, '.skill-bundle')))) continue;
+    // scripts/ is only treated as skill content when explicitly marked with a
+    // .skill-bundle file (defensive: never copy engine tooling into a skill dir).
+    if (dir === 'scripts' && !(await exists(path.join(abs, '.skill-bundle')))) continue;
     await walk(abs, dir, files);
   }
   return files.sort();
@@ -176,8 +177,7 @@ async function resolveTarget(args: ParsedArgs): Promise<SkillTarget> {
 
 async function loadBundle(): Promise<{ bundle: BundledSkill; files: string[] }> {
   const bundle = await resolveBundledSkill();
-  const fromSourceRoot = path.basename(bundle.dir) !== 'skill';
-  const files = await listBundleFiles(bundle.dir, fromSourceRoot);
+  const files = await listBundleFiles(bundle.dir);
   return { bundle, files };
 }
 
