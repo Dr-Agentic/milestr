@@ -2,11 +2,13 @@
 # Dashboard Update Utility
 # Usage: ./update.sh <task-id> <status> [note]
 
-TASK_ID=$1
-STATUS=$2
-NOTE=$3
-DATA_FILE="data.json"
-TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+set -euo pipefail
+
+TASK_ID="${1:-}"
+STATUS="${2:-}"
+NOTE="${3:-}"
+DATA_FILE="${DATA_FILE:-data.json}"
+TIMESTAMP="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 
 if [ -z "$TASK_ID" ] || [ -z "$STATUS" ]; then
     echo "Usage: ./update.sh <task-id> <status> [note]"
@@ -15,58 +17,54 @@ if [ -z "$TASK_ID" ] || [ -z "$STATUS" ]; then
 fi
 
 # Valid statuses
-VALID_STATUSES=("not_started" "analyzing" "ongoing" "done" "blocked")
-if [[ ! " ${VALID_STATUSES[@]} " =~ " ${STATUS} " ]]; then
-    echo "Invalid status: $STATUS"
-    echo "Valid: ${VALID_STATUSES[*]}"
-    exit 1
-fi
-
-# Check if task exists
-if ! grep -q "\"id\": \"$TASK_ID\"" "$DATA_FILE"; then
-    echo "Task not found: $TASK_ID"
-    exit 1
-fi
+case "$STATUS" in
+    not_started|analyzing|ongoing|done|blocked) ;;
+    *)
+        echo "Invalid status: $STATUS"
+        echo "Valid: not_started analyzing ongoing done blocked"
+        exit 1
+        ;;
+esac
 
 echo "Updating $TASK_ID to $STATUS..."
 
-# Use node to update JSON (macOS compatible)
-node -e "
-const fs = require('fs');
-const data = JSON.parse(fs.readFileSync('$DATA_FILE', 'utf8'));
+# Pass all values via process.argv so user input is never interpolated into JS source
+node -e '
+const fs = require("fs");
+const [dataFile, taskId, status, note, timestamp] = process.argv.slice(1);
+const data = JSON.parse(fs.readFileSync(dataFile, "utf8"));
 
-// Update status
-if (data.tasks['$TASK_ID']) {
-    data.tasks['$TASK_ID'].status = '$STATUS';
-    data.meta.lastUpdated = '$TIMESTAMP';
-    
-    // Add activity log entry
-    if ('$NOTE') {
-        data.tasks['$TASK_ID'].activityLog = data.tasks['$TASK_ID'].activityLog || [];
-        data.tasks['$TASK_ID'].activityLog.push({
-            date: '$TIMESTAMP',
-            note: '$NOTE'
-        });
-    }
-    
-    // Recalculate progress (simple version)
-    const statusMap = { not_started: 0, analyzing: 25, ongoing: 75, done: 100, blocked: 50 };
-    data.tasks['$TASK_ID'].progress = statusMap['$STATUS'];
-    
-    // Propagate up to parent if done
-    if ('$STATUS' === 'done' && data.tasks['$TASK_ID'].parent) {
-        const parent = data.tasks[data.tasks['$TASK_ID'].parent];
-        if (parent && parent.children) {
-            const doneCount = parent.children.filter(c => data.tasks[c]?.status === 'done').length;
-            parent.progress = Math.round((doneCount / parent.children.length) * 100);
-        }
-    }
-    
-    fs.writeFileSync('$DATA_FILE', JSON.stringify(data, null, 2));
-    console.log('Updated $TASK_ID to $STATUS');
-    if ('$NOTE') console.log('Added note: $NOTE');
-} else {
-    console.log('Task not found: $TASK_ID');
+if (!data.tasks || !Object.prototype.hasOwnProperty.call(data.tasks, taskId)) {
+    console.log(`Task not found: ${taskId}`);
     process.exit(1);
 }
-"
+
+const task = data.tasks[taskId];
+task.status = status;
+if (data.meta) {
+    data.meta.lastUpdated = timestamp;
+}
+
+if (note) {
+    task.activityLog = task.activityLog || [];
+    task.activityLog.push({
+        date: timestamp,
+        note
+    });
+}
+
+const statusMap = { not_started: 0, analyzing: 25, ongoing: 75, done: 100, blocked: 50 };
+task.progress = statusMap[status];
+
+if (status === "done" && task.parent && Object.prototype.hasOwnProperty.call(data.tasks, task.parent)) {
+    const parent = data.tasks[task.parent];
+    if (parent && Array.isArray(parent.children) && parent.children.length > 0) {
+        const doneCount = parent.children.filter((c) => data.tasks[c]?.status === "done").length;
+        parent.progress = Math.round((doneCount / parent.children.length) * 100);
+    }
+}
+
+fs.writeFileSync(dataFile, JSON.stringify(data, null, 2));
+console.log(`Updated ${taskId} to ${status}`);
+if (note) console.log(`Added note: ${note}`);
+' -- "$DATA_FILE" "$TASK_ID" "$STATUS" "$NOTE" "$TIMESTAMP"
