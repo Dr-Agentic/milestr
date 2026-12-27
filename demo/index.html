@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Milestr Demo — Interactive Project and Milestone Dashboard</title>
+  <meta name="description" content="Explore a sample Milestr dashboard for tracking project goals, milestones, tasks, and KPIs. No installation required.">
+  <style>
+    .milestr-demo-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 24px; padding: 12px 16px; border: 1px solid var(--border, #d1d5db); border-radius: 10px; background: #111827; color: #f9fafb; font-size: 14px; line-height: 1.5; }
+    .milestr-demo-banner a { color: #fff; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+  </style>
+  <style>
+
+:root {
+  /* Light theme (default) */
+  --bg-page: #fafbfc;
+  --surface-1: #ffffff;
+  --surface-2: #f1f5f9;
+  --surface-3: #e2e8f0;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --status-not-started: #64748b;
+  --status-analyzing: #f59e0b;
+  --status-ongoing: #3b82f6;
+  --status-done: #22c55e;
+  --status-blocked: #ef4444;
+  --tab-bg: #f1f5f9;
+  --tab-bg-hover: #e2e8f0;
+  --tab-active-bg: #3b82f6;
+  --tab-active-text: #ffffff;
+  --kbd-bg: #f8fafc;
+  --kbd-border: #cbd5e1;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-drawer: -8px 0 24px rgba(15, 23, 42, 0.12);
+  --header-text: #0f172a;
+  --header-meta: #64748b;
+  --depth-dot-filled: #3b82f6;
+  --depth-dot-empty: #cbd5e1;
+}
+:root[data-theme="dark"] {
+  --bg-page: #0f172a;
+  --surface-1: #1e293b;
+  --surface-2: #0f172a;
+  --surface-3: #334155;
+  --border: #334155;
+  --border-strong: #475569;
+  --text-primary: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --status-not-started: #64748b;
+  --status-analyzing: #f59e0b;
+  --status-ongoing: #60a5fa;
+  --status-done: #4ade80;
+  --status-blocked: #f87171;
+  --tab-bg: #1e293b;
+  --tab-bg-hover: #334155;
+  --tab-active-bg: #3b82f6;
+  --tab-active-text: #ffffff;
+  --kbd-bg: #0f172a;
+  --kbd-border: #334155;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.2), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-drawer: -8px 0 24px rgba(0, 0, 0, 0.5);
+  --header-text: #f1f5f9;
+  --header-meta: #94a3b8;
+  --depth-dot-filled: #60a5fa;
+  --depth-dot-empty: #475569;
+}
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg-page); color: var(--text-primary); min-height: 100vh; padding: 24px; transition: background 0.2s, color 0.2s; }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 32px; flex-wrap: wrap; }
+    .header h1 { font-size: 28px; margin-bottom: 4px; color: var(--header-text); }
+    .header .meta { color: var(--header-meta); font-size: 14px; }
+    .theme-toggle { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; cursor: pointer; color: var(--text-primary); font-size: 13px; }
+    .theme-toggle:hover { background: var(--surface-3); }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 24px; justify-content: center; flex-wrap: wrap; }
+    .tab { padding: 10px 20px; background: var(--tab-bg); border: 1px solid var(--border); border-radius: 8px; color: var(--text-secondary); cursor: pointer; font-size: 14px; transition: all 0.2s; }
+    .tab:hover { background: var(--tab-bg-hover); }
+    .tab.active { background: var(--tab-active-bg); color: var(--tab-active-text); border-color: var(--tab-active-bg); }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* KPI Section */
+    .kpi-section { margin-bottom: 40px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+    .kpi-card { background: var(--surface-1); border-radius: 12px; padding: 20px; display: flex; align-items: flex-start; gap: 16px; border: 1px solid var(--border); box-shadow: var(--shadow-card); }
+    .kpi-card .kpi-icon { font-size: 28px; flex-shrink: 0; }
+    .kpi-card .kpi-body { flex: 1; min-width: 0; }
+    .kpi-card .kpi-title { font-size: 13px; color: var(--text-secondary); margin-bottom: 8px; font-weight: 500; }
+    .kpi-card .kpi-value-row { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+    .kpi-card .kpi-value { font-size: 28px; font-weight: 700; color: var(--text-primary); }
+    .kpi-card .kpi-unit { font-size: 14px; color: var(--text-muted); }
+    .kpi-card .kpi-trend { font-size: 16px; font-weight: 600; margin-left: 4px; }
+    .kpi-card .kpi-trend.trend-up { color: var(--status-done); }
+    .kpi-card .kpi-trend.trend-down { color: var(--status-blocked); }
+    .kpi-card .kpi-trend.trend-neutral { color: var(--text-muted); }
+    .kpi-card .kpi-source { display: block; font-size: 11px; color: var(--text-muted); margin-top: 6px; }
+    .kpi-card .kpi-updated { font-size: 11px; color: var(--text-muted); margin-top: 8px; }
+    .kpi-empty { text-align: center; color: var(--text-muted); padding: 40px; font-size: 14px; }
+
+    /* Timeline (v1.0 milestone view) */
+    .timeline { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 40px; padding: 24px 0; overflow-x: auto; }
+    .milestone-node { display: flex; flex-direction: column; align-items: center; min-width: 140px; position: relative; }
+    .milestone-node:not(:last-child)::after { content: ''; position: absolute; top: 24px; left: calc(50% + 30px); width: calc(100% - 60px); height: 3px; background: var(--border); }
+    .milestone-node.completed:not(:last-child)::after { background: var(--status-done); }
+    .milestone-icon { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; background: var(--surface-1); border: 3px solid var(--border); z-index: 1; }
+    .milestone-node.ongoing .milestone-icon { border-color: var(--status-ongoing); box-shadow: 0 0 20px rgba(59, 130, 246, 0.4); }
+    .milestone-node.done .milestone-icon { border-color: var(--status-done); background: var(--status-done); }
+    .milestone-info { margin-top: 12px; text-align: center; }
+    .milestone-info h3 { font-size: 14px; margin-bottom: 4px; color: var(--text-primary); }
+    .milestone-info .progress-bar { width: 80px; height: 6px; background: var(--surface-3); border-radius: 3px; margin: 8px auto; overflow: hidden; }
+    .milestone-info .progress-fill { height: 100%; background: var(--status-ongoing); border-radius: 3px; transition: width 0.3s; }
+    .milestone-info .progress-fill.done { background: var(--status-done); }
+    .milestone-info .due { font-size: 12px; color: var(--text-muted); }
+
+    /* Timeline v1.3.0 (achieved vs upcoming) */
+    .timeline-v2 { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: var(--shadow-card); overflow-x: auto; }
+    .timeline-axis { font-size: 12px; color: var(--text-muted); margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+    .timeline-lane { position: relative; min-height: 80px; padding: 16px 0; border-bottom: 1px solid var(--border); }
+    .timeline-lane:last-child { border-bottom: none; }
+    .timeline-lane-label { position: absolute; top: 8px; left: 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); }
+    .timeline-lane-track { position: relative; min-height: 60px; margin-top: 24px; min-width: 1200px; }
+    .timeline-bar { position: absolute; height: 22px; border-radius: 4px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 11px; color: white; cursor: pointer; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,0.1); transition: transform 0.1s; min-width: 32px; }
+    .timeline-bar:hover { transform: translateY(-1px); box-shadow: 0 2px 4px rgba(0,0,0,0.15); }
+    .timeline-bar.done { background: var(--status-done); }
+    .timeline-bar.ongoing { background: var(--status-ongoing); }
+    .timeline-bar.analyzing { background: var(--status-analyzing); }
+    .timeline-bar.blocked { background: var(--status-blocked); }
+    .timeline-bar.not_started { background: var(--status-not-started); }
+    .timeline-bar-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+    .timeline-bar-meta { font-family: monospace; opacity: 0.85; }
+    .timeline-empty { text-align: center; color: var(--text-muted); padding: 40px; font-size: 14px; }
+
+    /* Kanban */
+    .kanban { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
+    .kanban-col { background: var(--surface-1); border-radius: 12px; padding: 16px; min-height: 400px; border: 1px solid var(--border); box-shadow: var(--shadow-card); }
+    .kanban-col h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 2px solid; }
+    .kanban-col.not_started h2 { border-color: var(--status-not-started); color: var(--text-secondary); }
+    .kanban-col.analyzing h2 { border-color: var(--status-analyzing); color: var(--status-analyzing); }
+    .kanban-col.ongoing h2 { border-color: var(--status-ongoing); color: var(--status-ongoing); }
+    .kanban-col.done h2 { border-color: var(--status-done); color: var(--status-done); }
+    .kanban-col.blocked h2 { border-color: var(--status-blocked); color: var(--status-blocked); }
+
+    .kanban-card { background: var(--surface-2); border-radius: 8px; padding: 12px; margin-bottom: 12px; cursor: pointer; transition: transform 0.1s; }
+    .kanban-card:hover { transform: translateY(-1px); }
+    .kanban-card-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+    .kanban-card .icon { font-size: 16px; }
+    .kanban-card h4 { font-size: 13px; flex: 1; color: var(--text-primary); }
+    .kanban-card .meta { font-size: 11px; color: var(--text-muted); }
+    .kanban-card .progress { height: 4px; background: var(--surface-3); border-radius: 2px; margin-top: 8px; }
+    .kanban-card .progress-fill { height: 100%; background: var(--status-ongoing); border-radius: 2px; }
+    .kanban-card .progress-fill.done { background: var(--status-done); }
+
+    /* Depth badge */
+    .depth-badge { display: inline-flex; gap: 2px; font-size: 10px; color: var(--depth-dot-empty); align-items: center; }
+    .depth-badge > span:not(.depth-extra) { color: var(--depth-dot-filled); }
+    .depth-extra { color: var(--text-muted); font-size: 9px; margin-inline-start: 2px; }
+
+    /* Task List (hierarchical, v1.3.0) */
+    .task-list { display: flex; flex-direction: column; gap: 6px; }
+    .task-row { display: flex; align-items: center; gap: 12px; background: var(--surface-1); padding: 10px 16px; border-radius: 8px; border: 1px solid var(--border); cursor: pointer; transition: background 0.1s; }
+    .task-row:hover { background: var(--surface-2); }
+    .task-row .icon { font-size: 18px; }
+    .task-row .id { font-family: monospace; color: var(--text-muted); font-size: 12px; width: 80px; }
+    .task-row .title { flex: 1; font-size: 14px; color: var(--text-primary); }
+    .task-row .status { font-size: 12px; padding: 4px 10px; border-radius: 12px; }
+    .task-row .status.not_started { background: var(--surface-3); color: var(--text-secondary); }
+    .task-row .status.analyzing { background: rgba(245, 158, 11, 0.15); color: var(--status-analyzing); }
+    .task-row .status.ongoing { background: rgba(59, 130, 246, 0.15); color: var(--status-ongoing); }
+    .task-row .status.done { background: rgba(34, 197, 94, 0.15); color: var(--status-done); }
+    .task-row .status.blocked { background: rgba(239, 68, 68, 0.15); color: var(--status-blocked); }
+    .task-row .progress { width: 80px; font-size: 12px; color: var(--text-muted); }
+    .task-row .parent { font-size: 11px; color: var(--text-muted); }
+
+    .section { margin-bottom: 32px; }
+    .section h2 { font-size: 18px; margin-bottom: 16px; color: var(--text-secondary); }
+
+    /* Tree — LTR (v1.3.0 fix; was RTL in #6) */
+    .tree-wrap { background: var(--surface-1); border-radius: 12px; padding: 16px; border: 1px solid var(--border); box-shadow: var(--shadow-card); }
+    .tree-breadcrumb { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--text-secondary); margin-bottom: 12px; min-height: 24px; }
+    .tree-breadcrumb .crumb { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; color: var(--text-primary); font-family: inherit; font-size: 12px; }
+    .tree-breadcrumb .crumb:hover { background: var(--surface-3); }
+    .tree-breadcrumb .crumb.current { background: var(--tab-active-bg); color: var(--tab-active-text); border-color: var(--tab-active-bg); cursor: default; }
+    .tree-breadcrumb .sep { color: var(--text-muted); }
+    .tree-scroll { overflow: auto; max-height: 70vh; padding: 8px 0; }
+    .tree-root, .tree-children { list-style: none; margin: 0; padding: 0; }
+    .tree-children { display: none; padding-inline-start: 20px; margin-top: 8px; border-inline-start: 1px dashed var(--border); }
+    .tree-node.expanded > .tree-children { display: block; }
+    .tree-node.zoomed > .tree-card { box-shadow: 0 0 0 2px var(--accent); }
+    .tree-card { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; display: flex; gap: 10px; align-items: flex-start; margin: 6px 0; min-width: 220px; max-width: 320px; }
+    .tree-toggle { background: transparent; border: none; color: var(--text-secondary); cursor: pointer; font-size: 14px; padding: 0 4px; line-height: 1; }
+    .tree-toggle:hover { color: var(--text-primary); }
+    .tree-icon { font-size: 18px; line-height: 1.4; }
+    .tree-body { flex: 1; min-width: 0; }
+    .tree-title-row { display: flex; align-items: center; gap: 6px; }
+    .tree-title { background: transparent; border: none; color: var(--text-primary); font-size: 14px; font-weight: 600; cursor: pointer; padding: 0; text-align: start; font-family: inherit; flex: 1; }
+    .tree-title:hover { color: var(--accent-hover); }
+    .tree-detail-btn { background: transparent; border: 1px solid var(--border); border-radius: 4px; padding: 2px 8px; cursor: pointer; font-size: 11px; color: var(--text-secondary); }
+    .tree-detail-btn:hover { background: var(--surface-3); color: var(--text-primary); }
+    .tree-meta { display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--text-secondary); margin-top: 4px; flex-wrap: wrap; }
+    .tree-status { padding: 2px 8px; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.5px; font-size: 10px; }
+    .tree-status.not_started { background: var(--surface-3); color: var(--text-secondary); }
+    .tree-status.analyzing { background: rgba(245, 158, 11, 0.15); color: var(--status-analyzing); }
+    .tree-status.ongoing { background: rgba(59, 130, 246, 0.15); color: var(--status-ongoing); }
+    .tree-status.done { background: rgba(34, 197, 94, 0.15); color: var(--status-done); }
+    .tree-status.blocked { background: rgba(239, 68, 68, 0.15); color: var(--status-blocked); }
+    .tree-progress { font-family: monospace; }
+    .tree-due { font-size: 11px; color: var(--text-muted); }
+    .tree-subtitle { font-size: 12px; color: var(--text-secondary); margin-top: 6px; line-height: 1.4; }
+    .tree-log { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--border); padding-top: 6px; }
+    .tree-log li { font-size: 11px; color: var(--text-primary); padding: 3px 0; line-height: 1.4; }
+    .tree-log-meta { color: var(--text-muted); font-size: 10px; margin-inline-end: 4px; }
+    .tree-empty { text-align: center; color: var(--text-muted); padding: 40px; font-size: 14px; }
+    .tree-help { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 11px; }
+    .tree-help kbd { background: var(--kbd-bg); border: 1px solid var(--kbd-border); border-radius: 4px; padding: 1px 6px; font-family: monospace; font-size: 10px; color: var(--text-primary); }
+
+    /* Detail drawer */
+    .detail-drawer { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
+    .detail-drawer[data-state="open"] { pointer-events: auto; }
+    .detail-drawer-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.4); opacity: 0; transition: opacity 0.2s; }
+    .detail-drawer[data-state="open"] .detail-drawer-backdrop { opacity: 1; }
+    .detail-drawer-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(420px, 100vw); background: var(--surface-1); box-shadow: var(--shadow-drawer); transform: translateX(100%); transition: transform 0.2s; display: flex; flex-direction: column; }
+    .detail-drawer[data-state="open"] .detail-drawer-panel { transform: translateX(0); }
+    .detail-drawer-header { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+    .detail-drawer-icon { font-size: 22px; }
+    .detail-drawer-title { flex: 1; font-size: 18px; font-weight: 600; color: var(--text-primary); }
+    .detail-drawer-close { background: transparent; border: none; color: var(--text-secondary); font-size: 22px; cursor: pointer; padding: 0 8px; line-height: 1; }
+    .detail-drawer-close:hover { color: var(--text-primary); }
+    .detail-drawer-body { flex: 1; overflow-y: auto; padding: 20px; }
+    .detail-drawer-body .detail-section { margin-bottom: 20px; }
+    .detail-drawer-body .detail-section h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-bottom: 8px; }
+    .detail-drawer-body .detail-meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .detail-drawer-body .detail-meta-cell { background: var(--surface-2); border-radius: 8px; padding: 10px; }
+    .detail-drawer-body .detail-meta-cell .label { font-size: 11px; color: var(--text-muted); }
+    .detail-drawer-body .detail-meta-cell .value { font-size: 14px; color: var(--text-primary); margin-top: 2px; }
+    .detail-drawer-body .detail-progress-bar { height: 8px; background: var(--surface-3); border-radius: 4px; overflow: hidden; margin-top: 8px; }
+    .detail-drawer-body .detail-progress-fill { height: 100%; background: var(--status-ongoing); transition: width 0.3s; }
+    .detail-drawer-body .detail-progress-fill.done { background: var(--status-done); }
+    .detail-drawer-body .detail-log { list-style: none; padding: 0; margin: 0; }
+    .detail-drawer-body .detail-log li { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text-primary); }
+    .detail-drawer-body .detail-log li:last-child { border-bottom: none; }
+    .detail-drawer-body .detail-log-meta { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
+
+    @media (max-width: 768px) {
+      .kanban { grid-template-columns: 1fr; }
+      .timeline { flex-direction: column; align-items: center; }
+      .milestone-node:not(:last-child)::after { display: none; }
+      .kpi-grid { grid-template-columns: 1fr 1fr; }
+      .detail-drawer-panel { width: 100vw; }
+    }
+    @media (max-width: 480px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="milestr-demo-banner" aria-label="About this demo">
+    <span><strong>Milestr demo</strong> · Sample data. Switch between KPIs, Timeline, Tree, Kanban, and List, and select an item to see its details.</span>
+    <a href="https://github.com/Dr-Agentic/milestr">Get Milestr on GitHub →</a>
+  </aside>
+  <div class="header">
+    <div>
+      <h1>🎯 AI Agent Project</h1>
+      <div class="meta">Last updated: 4/12/2026, 12:00:00 AM | Total tasks: 7 | KPIs: 2</div>
+    </div>
+    <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle theme">🌙 Dark</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab" onclick="showView('kpis', event)">KPIs</button>
+    <button class="tab active" onclick="showView('timeline', event)">Timeline</button>
+    <button class="tab" onclick="showView('tree', event)">Tree</button>
+    <button class="tab" onclick="showView('kanban', event)">Kanban</button>
+    <button class="tab" onclick="showView('list', event)">List</button>
+  </div>
+
+  <div id="kpis" class="view">
+    <div class="kpi-grid">    <div class="kpi-card">
+      <div class="kpi-icon">👥</div>
+      <div class="kpi-body">
+        <div class="kpi-title">Active Users</div>
+        <div class="kpi-value-row">
+          <span class="kpi-value">0</span>
+          <span class="kpi-unit">users</span>
+          <span class="kpi-trend trend-neutral">&#8594;</span>
+        </div>
+<span class="kpi-source">Source: Product analytics</span>
+        <div class="kpi-updated">Updated 4/12/2026, 12:00:00 AM</div>
+      </div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon">💰</div>
+      <div class="kpi-body">
+        <div class="kpi-title">Monthly Recurring Revenue</div>
+        <div class="kpi-value-row">
+          <span class="kpi-value">0</span>
+          <span class="kpi-unit">USD</span>
+          <span class="kpi-trend trend-neutral">&#8594;</span>
+        </div>
+<span class="kpi-source">Source: Billing report</span>
+        <div class="kpi-updated">Updated 4/12/2026, 12:00:00 AM</div>
+      </div>
+    </div>
+    </div>
+  </div>
+
+  <div id="timeline" class="view active">
+    <div class="timeline">
+      <div class="milestone-node done">
+        <div class="milestone-icon">🏗</div>
+        <div class="milestone-info">
+          <h3>Foundation</h3>
+          <div class="progress-bar"><div class="progress-fill done" style="width: 100%"></div></div>
+          <div class="due">2026-02-01</div>
+        </div>
+      </div>
+      <div class="milestone-node ongoing">
+        <div class="milestone-icon">🚀</div>
+        <div class="milestone-info">
+          <h3>Beta Launch</h3>
+          <div class="progress-bar"><div class="progress-fill" style="width: 50%"></div></div>
+          <div class="due">2026-05-01</div>
+        </div>
+      </div>
+      <div class="milestone-node not_started">
+        <div class="milestone-icon">📈</div>
+        <div class="milestone-info">
+          <h3>Scale</h3>
+          <div class="progress-bar"><div class="progress-fill" style="width: 0%"></div></div>
+          <div class="due">2026-12-31</div>
+        </div>
+      </div>
+    </div>
+    <div class="timeline-v2-wrap">
+<div class="timeline-v2" id="timeline-v2">
+  <div class="timeline-axis"><span>1/14/2026 → 12/31/2026</span></div>
+  <div class="timeline-lane timeline-lane-achieved">
+    <div class="timeline-lane-label">Achieved (3)</div>
+    <div class="timeline-lane-track">
+<div class="timeline-bar done" data-task-id="I1.1" data-detail-open="I1.1" style="left:0.28%;width:8.00%;margin-top:44px">
+  <span class="timeline-bar-icon">🔐</span>
+  <span class="timeline-bar-title">User Authentication</span>
+  <span class="timeline-bar-meta">100%</span>
+</div>
+<div class="timeline-bar done" data-task-id="M1" data-detail-open="M1" style="left:5.13%;width:8.00%;margin-top:22px">
+  <span class="timeline-bar-icon">🏗</span>
+  <span class="timeline-bar-title">Foundation</span>
+  <span class="timeline-bar-meta">100%</span>
+</div>
+<div class="timeline-bar done" data-task-id="I1.2" data-detail-open="I1.2" style="left:5.13%;width:94.87%;margin-top:44px">
+  <span class="timeline-bar-icon">⚙️</span>
+  <span class="timeline-bar-title">Core API</span>
+  <span class="timeline-bar-meta">100%</span>
+</div>
+    </div>
+  </div>
+  <div class="timeline-lane timeline-lane-upcoming">
+    <div class="timeline-lane-label">Upcoming (4)</div>
+    <div class="timeline-lane-track">
+<div class="timeline-bar ongoing" data-task-id="ROOT" data-detail-open="ROOT" style="left:0.00%;width:30.48%;margin-top:0px">
+  <span class="timeline-bar-icon">🎯</span>
+  <span class="timeline-bar-title">AI Agent Project</span>
+  <span class="timeline-bar-meta">50%</span>
+</div>
+<div class="timeline-bar ongoing" data-task-id="M2" data-detail-open="M2" style="left:30.48%;width:8.00%;margin-top:22px">
+  <span class="timeline-bar-icon">🚀</span>
+  <span class="timeline-bar-title">Beta Launch</span>
+  <span class="timeline-bar-meta">50%</span>
+</div>
+<div class="timeline-bar ongoing" data-task-id="I2.1" data-detail-open="I2.1" style="left:30.48%;width:69.52%;margin-top:44px">
+  <span class="timeline-bar-icon">🙋</span>
+  <span class="timeline-bar-title">Beta Onboarding</span>
+  <span class="timeline-bar-meta">50%</span>
+</div>
+<div class="timeline-bar not_started" data-task-id="M3" data-detail-open="M3" style="left:100.00%;width:8.00%;margin-top:22px">
+  <span class="timeline-bar-icon">📈</span>
+  <span class="timeline-bar-title">Scale</span>
+  <span class="timeline-bar-meta">0%</span>
+</div>
+    </div>
+  </div>
+</div>
+    </div>
+    <div class="section">
+      <h2>Initiatives & Tasks</h2>
+      <div class="task-list">
+      <div class="task-row" data-task-id="ROOT" data-depth="0">
+        <span class="icon">🎯</span>
+        <span class="id">ROOT</span>
+        <span class="title" style="padding-inline-start:0px">AI Agent Project</span>
+        <span class="status ongoing">ongoing</span>
+        <span class="progress">50%</span>
+        <span class="parent">-</span>
+      </div>
+      <div class="task-row" data-task-id="M1" data-depth="1">
+        <span class="icon">🏗</span>
+        <span class="id">M1</span>
+        <span class="title" style="padding-inline-start:16px">Foundation <span class="depth-badge" title="depth 1" aria-label="depth 1">●</span></span>
+        <span class="status done">done</span>
+        <span class="progress">100%</span>
+        <span class="parent">ROOT</span>
+      </div>
+      <div class="task-row" data-task-id="I1.1" data-depth="2">
+        <span class="icon">🔐</span>
+        <span class="id">I1.1</span>
+        <span class="title" style="padding-inline-start:32px">User Authentication <span class="depth-badge" title="depth 2" aria-label="depth 2">●●</span></span>
+        <span class="status done">done</span>
+        <span class="progress">100%</span>
+        <span class="parent">M1</span>
+      </div>
+      <div class="task-row" data-task-id="I1.2" data-depth="2">
+        <span class="icon">⚙️</span>
+        <span class="id">I1.2</span>
+        <span class="title" style="padding-inline-start:32px">Core API <span class="depth-badge" title="depth 2" aria-label="depth 2">●●</span></span>
+        <span class="status done">done</span>
+        <span class="progress">100%</span>
+        <span class="parent">M1</span>
+      </div>
+      <div class="task-row" data-task-id="M2" data-depth="1">
+        <span class="icon">🚀</span>
+        <span class="id">M2</span>
+        <span class="title" style="padding-inline-start:16px">Beta Launch <span class="depth-badge" title="depth 1" aria-label="depth 1">●</span></span>
+        <span class="status ongoing">ongoing</span>
+        <span class="progress">50%</span>
+        <span class="parent">ROOT</span>
+      </div>
+      <div class="task-row" data-task-id="I2.1" data-depth="2">
+        <span class="icon">🙋</span>
+        <span class="id">I2.1</span>
+        <span class="title" style="padding-inline-start:32px">Beta Onboarding <span class="depth-badge" title="depth 2" aria-label="depth 2">●●</span></span>
+        <span class="status ongoing">ongoing</span>
+        <span class="progress">50%</span>
+        <span class="parent">M2</span>
+      </div>
+      <div class="task-row" data-task-id="M3" data-depth="1">
+        <span class="icon">📈</span>
+        <span class="id">M3</span>
+        <span class="title" style="padding-inline-start:16px">Scale <span class="depth-badge" title="depth 1" aria-label="depth 1">●</span></span>
+        <span class="status not_started">not_started</span>
+        <span class="progress">0%</span>
+        <span class="parent">ROOT</span>
+      </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="kanban" class="view">
+    <div class="kanban">
+      <div class="kanban-col not_started">
+        <h2>not started (1)</h2>
+        <div class="kanban-card" data-task-id="M3" data-depth="1" data-detail-open="M3" style="border-inline-start:3px solid var(--status-not-started)">
+          <div class="kanban-card-row">
+            <span class="icon">📈</span>
+            <h4>Scale</h4>
+<span class="depth-badge" title="depth 1" aria-label="depth 1">●</span>
+          </div>
+          <div class="meta">M3 · ROOT</div>
+          <div class="progress"><div class="progress-fill" style="width: 0%"></div></div>
+        </div>
+      </div>
+      <div class="kanban-col analyzing">
+        <h2>analyzing (0)</h2>
+
+      </div>
+      <div class="kanban-col ongoing">
+        <h2>ongoing (3)</h2>
+        <div class="kanban-card" data-task-id="ROOT" data-depth="0" data-detail-open="ROOT" style="border-inline-start:2px solid var(--status-ongoing)">
+          <div class="kanban-card-row">
+            <span class="icon">🎯</span>
+            <h4>AI Agent Project</h4>
+
+          </div>
+          <div class="meta">ROOT · root</div>
+          <div class="progress"><div class="progress-fill" style="width: 50%"></div></div>
+        </div>
+        <div class="kanban-card" data-task-id="M2" data-depth="1" data-detail-open="M2" style="border-inline-start:3px solid var(--status-ongoing)">
+          <div class="kanban-card-row">
+            <span class="icon">🚀</span>
+            <h4>Beta Launch</h4>
+<span class="depth-badge" title="depth 1" aria-label="depth 1">●</span>
+          </div>
+          <div class="meta">M2 · ROOT</div>
+          <div class="progress"><div class="progress-fill" style="width: 50%"></div></div>
+        </div>
+        <div class="kanban-card" data-task-id="I2.1" data-depth="2" data-detail-open="I2.1" style="border-inline-start:4px solid var(--status-ongoing)">
+          <div class="kanban-card-row">
+            <span class="icon">🙋</span>
+            <h4>Beta Onboarding</h4>
+<span class="depth-badge" title="depth 2" aria-label="depth 2">●●</span>
+          </div>
+          <div class="meta">I2.1 · M2</div>
+          <div class="progress"><div class="progress-fill" style="width: 50%"></div></div>
+        </div>
+      </div>
+      <div class="kanban-col done">
+        <h2>done (3)</h2>
+        <div class="kanban-card" data-task-id="M1" data-depth="1" data-detail-open="M1" style="border-inline-start:3px solid var(--status-done)">
+          <div class="kanban-card-row">
+            <span class="icon">🏗</span>
+            <h4>Foundation</h4>
+<span class="depth-badge" title="depth 1" aria-label="depth 1">●</span>
+          </div>
+          <div class="meta">M1 · ROOT</div>
+          <div class="progress"><div class="progress-fill done" style="width: 100%"></div></div>
+        </div>
+        <div class="kanban-card" data-task-id="I1.2" data-depth="2" data-detail-open="I1.2" style="border-inline-start:4px solid var(--status-done)">
+          <div class="kanban-card-row">
+            <span class="icon">⚙️</span>
+            <h4>Core API</h4>
+<span class="depth-badge" title="depth 2" aria-label="depth 2">●●</span>
+          </div>
+          <div class="meta">I1.2 · M1</div>
+          <div class="progress"><div class="progress-fill done" style="width: 100%"></div></div>
+        </div>
+        <div class="kanban-card" data-task-id="I1.1" data-depth="2" data-detail-open="I1.1" style="border-inline-start:4px solid var(--status-done)">
+          <div class="kanban-card-row">
+            <span class="icon">🔐</span>
+            <h4>User Authentication</h4>
+<span class="depth-badge" title="depth 2" aria-label="depth 2">●●</span>
+          </div>
+          <div class="meta">I1.1 · M1</div>
+          <div class="progress"><div class="progress-fill done" style="width: 100%"></div></div>
+        </div>
+      </div>
+      <div class="kanban-col blocked">
+        <h2>blocked (0)</h2>
+
+      </div>
+    </div>
+  </div>
+
+  <div id="list" class="view">
+    <div class="task-list" id="list-tasks">
+      <div class="task-row" data-task-id="ROOT" data-depth="0">
+        <span class="icon">🎯</span>
+        <span class="id">ROOT</span>
+        <span class="title" style="padding-inline-start:0px">AI Agent Project</span>
+        <span class="status ongoing">ongoing</span>
+        <span class="progress">50%</span>
+        <span class="parent">-</span>
+      </div>
+      <div class="task-row" data-task-id="M1" data-depth="1">
+        <span class="icon">🏗</span>
+        <span class="id">M1</span>
+        <span class="title" style="padding-inline-start:16px">Foundation <span class="depth-badge" title="depth 1" aria-label="depth 1">●</span></span>
+        <span class="status done">done</span>
+        <span class="progress">100%</span>
+        <span class="parent">ROOT</span>
+      </div>
+      <div class="task-row" data-task-id="I1.1" data-depth="2">
+        <span class="icon">🔐</span>
+        <span class="id">I1.1</span>
+        <span class="title" style="padding-inline-start:32px">User Authentication <span class="depth-badge" title="depth 2" aria-label="depth 2">●●</span></span>
+        <span class="status done">done</span>
+        <span class="progress">100%</span>
+        <span class="parent">M1</span>
+      </div>
+      <div class="task-row" data-task-id="I1.2" data-depth="2">
+        <span class="icon">⚙️</span>
+        <span class="id">I1.2</span>
+        <span class="title" style="padding-inline-start:32px">Core API <span class="depth-badge" title="depth 2" aria-label="depth 2">●●</span></span>
+        <span class="status done">done</span>
+        <span class="progress">100%</span>
+        <span class="parent">M1</span>
+      </div>
+      <div class="task-row" data-task-id="M2" data-depth="1">
+        <span class="icon">🚀</span>
+        <span class="id">M2</span>
+        <span class="title" style="padding-inline-start:16px">Beta Launch <span class="depth-badge" title="depth 1" aria-label="depth 1">●</span></span>
+        <span class="status ongoing">ongoing</span>
+        <span class="progress">50%</span>
+        <span class="parent">ROOT</span>
+      </div>
+      <div class="task-row" data-task-id="I2.1" data-depth="2">
+        <span class="icon">🙋</span>
+        <span class="id">I2.1</span>
+        <span class="title" style="padding-inline-start:32px">Beta Onboarding <span class="depth-badge" title="depth 2" aria-label="depth 2">●●</span></span>
+        <span class="status ongoing">ongoing</span>
+        <span class="progress">50%</span>
+        <span class="parent">M2</span>
+      </div>
+      <div class="task-row" data-task-id="M3" data-depth="1">
+        <span class="icon">📈</span>
+        <span class="id">M3</span>
+        <span class="title" style="padding-inline-start:16px">Scale <span class="depth-badge" title="depth 1" aria-label="depth 1">●</span></span>
+        <span class="status not_started">not_started</span>
+        <span class="progress">0%</span>
+        <span class="parent">ROOT</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="tree" class="view">
+<div class="tree-wrap" id="tree-wrap" data-tree-root="ROOT">
+  <nav class="tree-breadcrumb" id="tree-breadcrumb" aria-label="Tree focus path"></nav>
+  <div class="tree-scroll" id="tree-scroll">
+    <div class="tree-root" id="tree-root">
+<div class="tree-node ongoing" data-tree-id="ROOT" data-depth="0">
+  <div class="tree-card" style="border-inline-start: 2px solid var(--status-ongoing)">
+    <button type="button" class="tree-toggle" data-tree-toggle="ROOT" aria-label="Toggle AI Agent Project">▸</button>
+    <span class="tree-icon">🎯</span>
+    <div class="tree-body">
+      <div class="tree-title-row">
+        <button type="button" class="tree-title" data-tree-zoom="ROOT">AI Agent Project</button>
+
+      </div>
+      <div class="tree-meta">
+        <span class="tree-status ongoing">ongoing</span>
+        <span class="tree-progress">50%</span>
+        <button type="button" class="tree-detail-btn" data-detail-open="ROOT" aria-label="Open detail for AI Agent Project">Details</button>
+
+      </div>
+<div class="tree-subtitle">Example goal structure</div>
+<ul class="tree-log"><li><span class="tree-log-meta">system · 4/12/2026, 12:00:00 AM</span> Project initialized with sample data</li></ul>
+    </div>
+  </div>
+
+      <ul class="tree-children"><li><div class="tree-node done" data-tree-id="M1" data-depth="1">
+  <div class="tree-card" style="border-inline-start: 3px solid var(--status-done)">
+    <button type="button" class="tree-toggle" data-tree-toggle="M1" aria-label="Toggle Foundation">▸</button>
+    <span class="tree-icon">🏗</span>
+    <div class="tree-body">
+      <div class="tree-title-row">
+        <button type="button" class="tree-title" data-tree-zoom="M1">Foundation</button>
+        <span class="depth-badge" title="depth 1" aria-label="depth 1">●</span>
+      </div>
+      <div class="tree-meta">
+        <span class="tree-status done">done</span>
+        <span class="tree-progress">100%</span>
+        <button type="button" class="tree-detail-btn" data-detail-open="M1" aria-label="Open detail for Foundation">Details</button>
+<span class="tree-due">Due: 2026-02-01</span>
+      </div>
+<div class="tree-subtitle">Core infrastructure and auth</div>
+<ul class="tree-log"><li><span class="tree-log-meta">builder · 2/1/2026, 12:00:00 AM</span> Milestone complete</li></ul>
+    </div>
+  </div>
+
+      <ul class="tree-children"><li><div class="tree-node done" data-tree-id="I1.1" data-depth="2">
+  <div class="tree-card" style="border-inline-start: 4px solid var(--status-done)">
+    <button type="button" class="tree-toggle" data-tree-toggle="I1.1" aria-label="Toggle User Authentication">·</button>
+    <span class="tree-icon">🔐</span>
+    <div class="tree-body">
+      <div class="tree-title-row">
+        <button type="button" class="tree-title" data-tree-zoom="I1.1">User Authentication</button>
+        <span class="depth-badge" title="depth 2" aria-label="depth 2">●●</span>
+      </div>
+      <div class="tree-meta">
+        <span class="tree-status done">done</span>
+        <span class="tree-progress">100%</span>
+        <button type="button" class="tree-detail-btn" data-detail-open="I1.1" aria-label="Open detail for User Authentication">Details</button>
+<span class="tree-due">Due: 2026-01-15</span>
+      </div>
+<div class="tree-subtitle">Sign up, login, password reset</div>
+<ul class="tree-log"><li><span class="tree-log-meta">builder · 1/15/2026, 12:00:00 AM</span> Auth complete</li></ul>
+    </div>
+  </div>
+
+</div></li>
+<li><div class="tree-node done" data-tree-id="I1.2" data-depth="2">
+  <div class="tree-card" style="border-inline-start: 4px solid var(--status-done)">
+    <button type="button" class="tree-toggle" data-tree-toggle="I1.2" aria-label="Toggle Core API">·</button>
+    <span class="tree-icon">⚙️</span>
+    <div class="tree-body">
+      <div class="tree-title-row">
+        <button type="button" class="tree-title" data-tree-zoom="I1.2">Core API</button>
+        <span class="depth-badge" title="depth 2" aria-label="depth 2">●●</span>
+      </div>
+      <div class="tree-meta">
+        <span class="tree-status done">done</span>
+        <span class="tree-progress">100%</span>
+        <button type="button" class="tree-detail-btn" data-detail-open="I1.2" aria-label="Open detail for Core API">Details</button>
+<span class="tree-due">Due: 2026-02-01</span>
+      </div>
+<div class="tree-subtitle">REST API for main entities</div>
+<ul class="tree-log"><li><span class="tree-log-meta">builder · 2/1/2026, 12:00:00 AM</span> API complete</li></ul>
+    </div>
+  </div>
+
+</div></li>
+      </ul>
+</div></li>
+<li><div class="tree-node ongoing" data-tree-id="M2" data-depth="1">
+  <div class="tree-card" style="border-inline-start: 3px solid var(--status-ongoing)">
+    <button type="button" class="tree-toggle" data-tree-toggle="M2" aria-label="Toggle Beta Launch">▸</button>
+    <span class="tree-icon">🚀</span>
+    <div class="tree-body">
+      <div class="tree-title-row">
+        <button type="button" class="tree-title" data-tree-zoom="M2">Beta Launch</button>
+        <span class="depth-badge" title="depth 1" aria-label="depth 1">●</span>
+      </div>
+      <div class="tree-meta">
+        <span class="tree-status ongoing">ongoing</span>
+        <span class="tree-progress">50%</span>
+        <button type="button" class="tree-detail-btn" data-detail-open="M2" aria-label="Open detail for Beta Launch">Details</button>
+<span class="tree-due">Due: 2026-05-01</span>
+      </div>
+<div class="tree-subtitle">First users and feedback loop</div>
+
+    </div>
+  </div>
+
+      <ul class="tree-children"><li><div class="tree-node ongoing" data-tree-id="I2.1" data-depth="2">
+  <div class="tree-card" style="border-inline-start: 4px solid var(--status-ongoing)">
+    <button type="button" class="tree-toggle" data-tree-toggle="I2.1" aria-label="Toggle Beta Onboarding">·</button>
+    <span class="tree-icon">🙋</span>
+    <div class="tree-body">
+      <div class="tree-title-row">
+        <button type="button" class="tree-title" data-tree-zoom="I2.1">Beta Onboarding</button>
+        <span class="depth-badge" title="depth 2" aria-label="depth 2">●●</span>
+      </div>
+      <div class="tree-meta">
+        <span class="tree-status ongoing">ongoing</span>
+        <span class="tree-progress">50%</span>
+        <button type="button" class="tree-detail-btn" data-detail-open="I2.1" aria-label="Open detail for Beta Onboarding">Details</button>
+<span class="tree-due">Due: 2026-05-01</span>
+      </div>
+<div class="tree-subtitle">First 10 beta users</div>
+
+    </div>
+  </div>
+
+</div></li>
+      </ul>
+</div></li>
+<li><div class="tree-node not_started" data-tree-id="M3" data-depth="1">
+  <div class="tree-card" style="border-inline-start: 3px solid var(--status-not-started)">
+    <button type="button" class="tree-toggle" data-tree-toggle="M3" aria-label="Toggle Scale">·</button>
+    <span class="tree-icon">📈</span>
+    <div class="tree-body">
+      <div class="tree-title-row">
+        <button type="button" class="tree-title" data-tree-zoom="M3">Scale</button>
+        <span class="depth-badge" title="depth 1" aria-label="depth 1">●</span>
+      </div>
+      <div class="tree-meta">
+        <span class="tree-status not_started">not started</span>
+        <span class="tree-progress">0%</span>
+        <button type="button" class="tree-detail-btn" data-detail-open="M3" aria-label="Open detail for Scale">Details</button>
+<span class="tree-due">Due: 2026-12-31</span>
+      </div>
+<div class="tree-subtitle">Growth and monetization</div>
+
+    </div>
+  </div>
+
+</div></li>
+      </ul>
+</div>
+    </div>
+  </div>
+  <div class="tree-help">
+    <span><kbd>Click body</kbd> expand/collapse</span>
+    <span><kbd>Click title</kbd> zoom</span>
+    <span><kbd>Details</kbd> open drawer</span>
+    <span><kbd>Esc</kbd> zoom out / close drawer</span>
+    <span><kbd>+</kbd>/<kbd>-</kbd> expand/collapse all</span>
+  </div>
+</div>
+  </div>
+
+<aside class="detail-drawer" id="detail-drawer" aria-hidden="true" data-state="closed">
+  <div class="detail-drawer-backdrop" data-detail-close></div>
+  <div class="detail-drawer-panel" role="dialog" aria-modal="true" aria-labelledby="detail-drawer-title">
+    <header class="detail-drawer-header">
+      <span class="detail-drawer-icon" id="detail-drawer-icon"></span>
+      <h2 class="detail-drawer-title" id="detail-drawer-title"></h2>
+      <button type="button" class="detail-drawer-close" data-detail-close aria-label="Close detail">×</button>
+    </header>
+    <div class="detail-drawer-body" id="detail-drawer-body"></div>
+  </div>
+</aside>
+<script type="application/json" id="detail-data">{"ROOT":{"id":"ROOT","title":"AI Agent Project","subtitle":"Example goal structure","type":"goal","status":"ongoing","progress":50,"dueDate":null,"icon":"🎯","parent":null,"children":["M1","M2","M3"],"activityLog":[{"date":"2026-04-12T00:00:00Z","agent":"system","note":"Project initialized with sample data"}]},"M1":{"id":"M1","title":"Foundation","subtitle":"Core infrastructure and auth","type":"milestone","status":"done","progress":100,"dueDate":"2026-02-01","icon":"🏗","parent":"ROOT","children":["I1.1","I1.2"],"activityLog":[{"date":"2026-02-01T00:00:00Z","agent":"builder","note":"Milestone complete"}]},"M2":{"id":"M2","title":"Beta Launch","subtitle":"First users and feedback loop","type":"milestone","status":"ongoing","progress":50,"dueDate":"2026-05-01","icon":"🚀","parent":"ROOT","children":["I2.1"],"activityLog":[]},"M3":{"id":"M3","title":"Scale","subtitle":"Growth and monetization","type":"milestone","status":"not_started","progress":0,"dueDate":"2026-12-31","icon":"📈","parent":"ROOT","children":[],"activityLog":[]},"I1.1":{"id":"I1.1","title":"User Authentication","subtitle":"Sign up, login, password reset","type":"initiative","status":"done","progress":100,"dueDate":"2026-01-15","icon":"🔐","parent":"M1","children":[],"activityLog":[{"date":"2026-01-15T00:00:00Z","agent":"builder","note":"Auth complete"}]},"I1.2":{"id":"I1.2","title":"Core API","subtitle":"REST API for main entities","type":"initiative","status":"done","progress":100,"dueDate":"2026-02-01","icon":"⚙️","parent":"M1","children":[],"activityLog":[{"date":"2026-02-01T00:00:00Z","agent":"builder","note":"API complete"}]},"I2.1":{"id":"I2.1","title":"Beta Onboarding","subtitle":"First 10 beta users","type":"initiative","status":"ongoing","progress":50,"dueDate":"2026-05-01","icon":"🙋","parent":"M2","children":[],"activityLog":[]}}</script>
+
+  <script>
+    /* Shared HTML escaper - task titles, subtitles and log notes are user
+       data and are injected via innerHTML in a few places. */
+    function escHtml(value) {
+      if (value === null || value === undefined) return '';
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showView(viewId, event) {
+      // Resolve the target BEFORE mutating anything: an unknown view id must
+      // not blank the dashboard (v1.3.3 fix - the original removed 'active'
+      // from every view first, then threw on a missing id, leaving the page
+      // with no visible view at all).
+      var target = document.getElementById(viewId);
+      if (!target) return;
+      document.querySelectorAll('.view').forEach(function(v) { v.classList.remove('active'); });
+      document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
+      target.classList.add('active');
+      if (event && event.target) event.target.classList.add('active');
+    }
+
+    /* Theme toggle - light default, dark opt-in, persisted in localStorage */
+    (function() {
+      var KEY = 'milestr-theme';
+      var root = document.documentElement;
+      var btn = document.getElementById('theme-toggle');
+      if (!btn) return;
+      function applyTheme(name) {
+        if (name === 'dark') { root.setAttribute('data-theme', 'dark'); btn.textContent = '☀️ Light'; }
+        else { root.removeAttribute('data-theme'); btn.textContent = '🌙 Dark'; }
+      }
+      try {
+        var saved = localStorage.getItem(KEY);
+        if (saved === 'dark') applyTheme('dark'); else applyTheme('light');
+      } catch (e) { applyTheme('light'); }
+      btn.addEventListener('click', function() {
+        var isDark = root.getAttribute('data-theme') === 'dark';
+        var next = isDark ? 'light' : 'dark';
+        applyTheme(next);
+        try { localStorage.setItem(KEY, next); } catch (e) {}
+      });
+    })();
+
+    /* Tree view (LTR; v1.3.0 fix from RTL) - zoom, expand/collapse, jump */
+    (function() {
+      var scroll = document.getElementById('tree-scroll');
+      if (!scroll) return;
+      var breadcrumb = document.getElementById('tree-breadcrumb');
+      var treeWrap = document.getElementById('tree-wrap');
+      if (!breadcrumb || !treeWrap) return;
+      var rootId = treeWrap.getAttribute('data-tree-root');
+      var focusId = rootId;
+      var path = [];
+
+      function byId(id) { return scroll.querySelector('.tree-node[data-tree-id="' + id + '"]'); }
+      function ancestorsOf(id) {
+        var out = []; var n = byId(id);
+        while (n && n !== scroll) {
+          var p = n.parentElement; while (p && !p.classList.contains('tree-node')) p = p.parentElement;
+          if (!p) break;
+          out.unshift(p.getAttribute('data-tree-id'));
+          n = p;
+        }
+        return out;
+      }
+      function renderBreadcrumb() {
+        var html = '';
+        for (var i = 0; i < path.length; i++) {
+          var id = path[i];
+          var node = byId(id);
+          if (!node) continue;
+          var titleEl = node.querySelector('.tree-title');
+          // Escape before interpolating into innerHTML: task titles are user
+          // data and would otherwise be an XSS vector (v1.3.3 fix).
+          var label = escHtml(titleEl ? titleEl.textContent : id);
+          var cls = 'crumb' + (i === path.length - 1 ? ' current' : '');
+          var action = (i === path.length - 1) ? '' : ' data-tree-jump="' + escHtml(id) + '"';
+          html += (i > 0 ? '<span class="sep">/</span>' : '') +
+                  '<button type="button" class="' + cls + '"' + action + '>' + label + '</button>';
+        }
+        breadcrumb.innerHTML = html;
+      }
+      function zoomTo(id) {
+        // The breadcrumb shows the focused node AND its ancestors.
+        // ancestorsOf() returns only the ancestors, so the focused node has
+        // to be appended - otherwise the last crumb never appears and
+        // 'Esc' pops the focused node instead of its parent (v1.3.3 fix).
+        path = ancestorsOf(id);
+        if (path[path.length - 1] !== id) path.push(id);
+        scroll.querySelectorAll('.tree-node.zoomed').forEach(function(n) { n.classList.remove('zoomed'); });
+        var node = byId(id);
+        if (node) node.classList.add('zoomed');
+        scroll.querySelectorAll('.tree-node.expanded').forEach(function(n) { n.classList.remove('expanded'); });
+        for (var i = 0; i < path.length; i++) {
+          var anc = byId(path[i]);
+          if (anc) anc.classList.add('expanded');
+        }
+        renderBreadcrumb();
+        if (node && typeof node.scrollIntoView === 'function') {
+          node.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+        }
+      }
+
+      scroll.addEventListener('click', function(ev) {
+        var el = ev.target && ev.target.closest ? ev.target : null;
+        if (!el) return;
+        var tog = el.closest('[data-tree-toggle]');
+        if (tog) {
+          ev.stopPropagation();
+          var id = tog.getAttribute('data-tree-toggle');
+          var n = byId(id);
+          if (n) n.classList.toggle('expanded');
+          return;
+        }
+        var zoom = el.closest('[data-tree-zoom]');
+        if (zoom) {
+          ev.preventDefault();
+          focusId = zoom.getAttribute('data-tree-zoom');
+          zoomTo(focusId);
+          return;
+        }
+        var jump = el.closest('[data-tree-jump]');
+        if (jump) {
+          focusId = jump.getAttribute('data-tree-jump');
+          zoomTo(focusId);
+        }
+      });
+
+      document.addEventListener('keydown', function(ev) {
+        if (ev.target && /input|textarea|select/i.test(ev.target.tagName || '')) return;
+        var treeView = document.getElementById('tree');
+        var treeActive = treeView && treeView.classList.contains('active');
+        if (!treeActive) return;
+        if (ev.key === 'Escape' && path.length > 1) {
+          path.pop(); focusId = path[path.length - 1]; zoomTo(focusId);
+        } else if (ev.key === '+') {
+          scroll.querySelectorAll('.tree-node').forEach(function(n) {
+            if (n.querySelector('.tree-children')) n.classList.add('expanded');
+          });
+        } else if (ev.key === '-') {
+          scroll.querySelectorAll('.tree-node').forEach(function(n) { n.classList.remove('expanded'); });
+        }
+      });
+
+      path = [rootId];
+      renderBreadcrumb();
+    })();
+
+    /* Detail drawer (v1.3.0) - opens on [data-detail-open], closes on backdrop or x */
+    (function() {
+      var drawer = document.getElementById('detail-drawer');
+      var dataEl = document.getElementById('detail-data');
+      if (!drawer || !dataEl) return;
+      var tasks = JSON.parse(dataEl.textContent);
+      var titleEl = document.getElementById('detail-drawer-title');
+      var iconEl = document.getElementById('detail-drawer-icon');
+      var bodyEl = document.getElementById('detail-drawer-body');
+      if (!titleEl || !iconEl || !bodyEl) return;
+
+      function close() {
+        drawer.setAttribute('data-state', 'closed');
+        drawer.setAttribute('aria-hidden', 'true');
+      }
+
+      function open(id) {
+        var t = tasks[id];
+        if (!t) return;
+        iconEl.textContent = t.icon || '';
+        titleEl.textContent = t.title || id;
+        var logHtml = (t.activityLog && t.activityLog.length)
+          ? '<ul class="detail-log">' + t.activityLog.map(function(e) {
+              var who = e.agent ? e.agent + ' · ' : '';
+              return '<li><span class="detail-log-meta">' +
+                     escHtml(who + new Date(e.date).toLocaleString()) + '</span> ' +
+                     escHtml(e.note || '') + '</li>';
+            }).join('') + '</ul>'
+          : '<p style="color:var(--text-muted);font-size:13px">No activity logged yet.</p>';
+        bodyEl.innerHTML = '' +
+          '<div class="detail-section"><h3>Status</h3>' +
+            '<div class="detail-meta-grid">' +
+              '<div class="detail-meta-cell"><div class="label">State</div><div class="value">' + escHtml(t.status || '-') + '</div></div>' +
+              '<div class="detail-meta-cell"><div class="label">Type</div><div class="value">' + escHtml(t.type || '-') + '</div></div>' +
+              '<div class="detail-meta-cell"><div class="label">Parent</div><div class="value">' + escHtml(t.parent || 'root') + '</div></div>' +
+              '<div class="detail-meta-cell"><div class="label">Due</div><div class="value">' + escHtml(t.dueDate || '—') + '</div></div>' +
+            '</div>' +
+            '<div class="detail-progress-bar"><div class="detail-progress-fill' +
+              (t.status === 'done' ? ' done' : '') + '" style="width:' + (Number(t.progress) || 0) + '%"></div></div>' +
+          '</div>' +
+          (t.subtitle ? '<div class="detail-section"><h3>Subtitle</h3><p style="font-size:14px;color:var(--text-secondary);line-height:1.5">' +
+            escHtml(t.subtitle) + '</p></div>' : '') +
+          '<div class="detail-section"><h3>Activity Log</h3>' + logHtml + '</div>';
+        drawer.setAttribute('data-state', 'open');
+        drawer.setAttribute('aria-hidden', 'false');
+      }
+
+      document.addEventListener('click', function(ev) {
+        var el = ev.target && ev.target.closest ? ev.target : null;
+        if (!el) return;
+        var opener = el.closest('[data-detail-open]');
+        if (opener) { ev.preventDefault(); open(opener.getAttribute('data-detail-open')); return; }
+        var closer = el.closest('[data-detail-close]');
+        if (closer) { ev.preventDefault(); close(); }
+      });
+      document.addEventListener('keydown', function(ev) {
+        if (ev.key === 'Escape' && drawer.getAttribute('data-state') === 'open') close();
+      });
+    })();
+
+    /* List virtualization (v1.3.0): hide rows far outside viewport at 200+ rows */
+    (function() {
+      var list = document.getElementById('list-tasks');
+      if (!list) return;
+      var rows = Array.prototype.slice.call(list.querySelectorAll('.task-row'));
+      if (rows.length < 200) return;
+      var buffer = 20;
+      var rowHeight = 44;
+      function update() {
+        var scrollTop = window.scrollY || document.documentElement.scrollTop;
+        var vh = window.innerHeight;
+        var first = Math.max(0, Math.floor(scrollTop / rowHeight) - buffer);
+        var last = Math.min(rows.length, Math.ceil((scrollTop + vh) / rowHeight) + buffer);
+        for (var i = 0; i < rows.length; i++) {
+          if (i >= first && i < last) rows[i].style.display = '';
+          else rows[i].style.display = 'none';
+        }
+      }
+      window.addEventListener('scroll', update, { passive: true });
+      window.addEventListener('resize', update);
+      update();
+    })();
+
+  </script>
+</body>
+</html>

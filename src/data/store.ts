@@ -95,8 +95,8 @@ export async function saveStaticSite(paths: DataPaths, data: DashboardData): Pro
   await fs.writeFile(paths.siteIndexFile, html, 'utf8');
 }
 
-export async function saveData(paths: DataPaths, data: DashboardData, agent: string, changeNote?: string): Promise<SaveResult> {
-  const backupName = await createBackup(paths);
+export async function saveData(paths: DataPaths, data: DashboardData, agent: string, changeNote?: string, options: { publish?: boolean } = {}): Promise<SaveResult> {
+  const backupName = await createBackup(paths, 10, options.publish === false);
   await logToFile(paths, `INFO: backup created ${backupName}`);
 
   data.meta.version = CURRENT_DATA_VERSION;
@@ -109,7 +109,7 @@ export async function saveData(paths: DataPaths, data: DashboardData, agent: str
   }
 
   await saveStaticSite(paths, data);
-  const publishedUrl = await publishAfterLocalWrite(paths, data);
+  const publishedUrl = options.publish === false ? null : await publishAfterLocalWrite(paths, data);
   return { publishedUrl };
 }
 

@@ -11,3 +11,10 @@ node_modules/
 *.lock
 *.tgz
 .wrangler/
+/cdk.out/
+/infra/lambda-bundle/
+/.milestr-local-cloud/
+.milestr-cloud.json
+.milestr-cloud-import.json
+data.before-import-*.json
+data.before-detach-*.json

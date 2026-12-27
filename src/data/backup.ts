@@ -48,10 +48,23 @@ export async function resolveBackupFile(paths: DataPaths, timestamp: string): Pr
   return target;
 }
 
-export async function createBackup(paths: DataPaths, limit: number = 10): Promise<string> {
+async function uniqueBackupTime(paths: DataPaths, prefix = ''): Promise<string> {
+  let time = Date.now();
+  while (true) {
+    const stamp = backupTimestamp(new Date(time));
+    try {
+      await fs.access(path.join(paths.backupDir, `data-${prefix}${stamp}.json`));
+      time += 1;
+    } catch {
+      return stamp;
+    }
+  }
+}
+
+export async function createBackup(paths: DataPaths, limit: number = 10, unique = false): Promise<string> {
   await fs.mkdir(paths.backupDir, { recursive: true });
 
-  const fileName = `data-${backupTimestamp()}.json`;
+  const fileName = `data-${unique ? await uniqueBackupTime(paths) : backupTimestamp()}.json`;
   const backupFile = path.join(paths.backupDir, fileName);
   await fs.copyFile(paths.dataFile, backupFile);
 
@@ -88,7 +101,7 @@ export async function listBackups(paths: DataPaths): Promise<Array<{ id: string;
   }
 }
 
-export async function restoreBackup(paths: DataPaths, timestamp: string): Promise<DashboardData> {
+export async function restoreBackup(paths: DataPaths, timestamp: string, unique = false): Promise<DashboardData> {
   const targetBackup = await resolveBackupFile(paths, timestamp);
   const rawBackup = await fs.readFile(targetBackup, 'utf8');
 
@@ -112,7 +125,7 @@ export async function restoreBackup(paths: DataPaths, timestamp: string): Promis
 
   await fs.mkdir(paths.backupDir, { recursive: true });
   const currentRaw = await fs.readFile(paths.dataFile, 'utf8');
-  const emergencyName = `data-pre-restore-${backupTimestamp()}.json`;
+  const emergencyName = `data-pre-restore-${unique ? await uniqueBackupTime(paths, 'pre-restore-') : backupTimestamp()}.json`;
   await fs.writeFile(path.join(paths.backupDir, emergencyName), currentRaw, 'utf8');
 
   // Restoring is a CLI write. Stamp only the metadata timestamp so loadData()

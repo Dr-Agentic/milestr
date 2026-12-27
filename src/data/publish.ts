@@ -13,16 +13,25 @@ interface WranglerResult {
   stderr: string;
 }
 
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+const publishContext = new AsyncLocalStorage<{ nonInteractive: boolean }>();
+function nonInteractive(): boolean {
+  return publishContext.getStore()?.nonInteractive === true;
+}
+
 function runWrangler(args: string[], cwd: string, inherit = false, extraEnv?: NodeJS.ProcessEnv): WranglerResult {
-  const result = spawnSync('npx', ['wrangler', ...args], {
+  const quiet = nonInteractive();
+  const result = spawnSync('npx', quiet ? ['--no-install', 'wrangler', ...args] : ['wrangler', ...args], {
     cwd,
     env: {
       ...process.env,
       ...wranglerCacheEnv(cwd),
-      ...extraEnv
+      ...extraEnv,
+      ...(quiet ? { CI: 'true', WRANGLER_SEND_METRICS: 'false' } : {})
     },
     encoding: 'utf8',
-    stdio: inherit ? 'inherit' : 'pipe'
+    stdio: quiet ? ['ignore', 'pipe', 'pipe'] : inherit ? 'inherit' : 'pipe'
   });
 
   return {
@@ -70,6 +79,9 @@ function isValidProjectName(projectName: string): boolean {
 }
 
 async function promptProjectName(defaultName: string): Promise<string> {
+  if (nonInteractive()) {
+    throw new CliError('Cloudflare Pages project is not configured. Run milestr publish from a terminal first.');
+  }
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout
@@ -108,6 +120,9 @@ async function ensureLoggedIn(paths: DataPaths): Promise<void> {
     return;
   }
 
+  if (nonInteractive()) {
+    throw new CliError('Cloudflare login required. Run wrangler login from a terminal first.');
+  }
   console.log('[dashboard] Cloudflare login required. Opening wrangler login...');
   const login = runWrangler(['login'], paths.dashboardDir, true);
   if (login.code !== 0) {
@@ -289,6 +304,7 @@ function reportedPagesUrl(deployedUrl: string, expectedProject: string, preview:
 export interface PublishOptions {
   /** Override the Cloudflare Pages project name (persists in the pin file). */
   project?: string;
+  nonInteractive?: boolean;
 }
 
 export async function publishDashboard(
@@ -296,6 +312,19 @@ export async function publishDashboard(
   data: DashboardData,
   options: PublishOptions = {}
 ): Promise<string> {
+  if (options.nonInteractive) {
+    return publishContext.run({ nonInteractive: true }, async () => {
+      const config = await loadConfig(paths);
+      if (!config) {
+        throw new CliError('Cloudflare Pages project is not configured. Run milestr publish from a terminal first.');
+      }
+      return publishDashboardInner(paths, data, options);
+    });
+  }
+  return publishDashboardInner(paths, data, options);
+}
+
+async function publishDashboardInner(paths: DataPaths, data: DashboardData, options: PublishOptions): Promise<string> {
   await ensureLoggedIn(paths);
   const projectName = await resolveProjectName(paths, data, options.project);
 
