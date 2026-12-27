@@ -54,7 +54,7 @@ describe('migration registry', () => {
     // be derived from the registry — deriving it would make the assertion
     // vacuous (the registry only lists the versions it knows about, so an
     // omitted version would never be checked).
-    const releasedVersions = ['0.0.0', '1.0.0', '1.1.0', '1.1.1', '1.2.0', '1.2.1', '1.2.2', '1.3.0', '1.3.1'];
+    const releasedVersions = ['0.0.0', '1.0.0', '1.1.0', '1.1.1', '1.2.0', '1.2.1', '1.2.2', '1.3.0', '1.3.1', '1.3.2'];
 
     for (const version of releasedVersions) {
       const data = createSampleData();

@@ -5,6 +5,19 @@ All notable changes to Milestr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-26
+
+### Added
+- **`milestr install-skill` and `milestr update-skill`.** Install or refresh the bundled `milestr-dashboard` skill into a target folder (`--target`, `--skill-name`, `--force`). The skill ships inside the npm package as `dist/skill/SKILL.md`.
+
+### Changed
+- Moved the skill to `skills/milestr-dashboard/SKILL.md` so `npx skills add` copies the skill folder instead of the whole repository.
+
+### Security
+- `update.sh` passes task id, status, and note through `process.argv` instead of interpolating them into `node -e`.
+- Backup restore accepts only generated timestamp ids, keeps resolved paths inside the backups folder, and validates the backup before overwriting `data.json`.
+- The release workflow builds and packs in a read-only job, then publishes that tarball from a separate job with `id-token: write`. Workflow inputs are passed through `env` and checked as semver.
+
 ## [1.3.0] - 2026-09-13
 
 ### Added
