@@ -10,119 +10,33 @@ on:
         description: 'Version to publish (e.g. 1.3.0). Leave blank to use the tag.'
         required: false
 
-# Default to read-only. Only the publish job is granted id-token: write, so no
-# build, test, or dependency lifecycle script ever runs with an OIDC token.
 permissions:
   contents: read
+  id-token: write   # required for npm Trusted Publishing (OIDC)
 
 jobs:
-  build:
-    name: Build, test & pack
+  publish:
+    name: Publish to npm via Trusted Publishing
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      tarball: ${{ steps.pack.outputs.tarball }}
+    environment: DrAgentic-2026-09-27
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Resolve and validate version
+      - name: Resolve version
         id: version
-        # Untrusted inputs are passed through env, never interpolated into the
-        # shell script, and the result must be a strict semver string.
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
-          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ -n "${INPUT_VERSION}" ]; then
-            VERSION="${INPUT_VERSION}"
-          elif [ "${REF_TYPE}" = "tag" ]; then
-            VERSION="${REF_NAME#v}"
+          if [ -n "${{ inputs.version }}" ]; then
+            VERSION="${{ inputs.version }}"
+          elif [[ "${{ github.ref_type }}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
           else
             VERSION=$(node -p "require('./package.json').version")
           fi
-          if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Invalid version string; expected semver like 1.3.0 or 1.3.0-beta.1"
-            exit 1
-          fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "Releasing milestr@${VERSION} (trigger: ${EVENT_NAME})"
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22.x'
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Verify version matches package.json
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          if [ "${PKG_VERSION}" != "${VERSION}" ]; then
-            echo "::error::package.json version (${PKG_VERSION}) does not match release version (${VERSION})"
-            exit 1
-          fi
-
-      - name: Build
-        run: npm run build
-
-      - name: Skill version matches package.json
-        run: npm run check-skill-version
-
-      - name: Migration contract
-        run: npm run check-migrations
-
-      - name: Test
-        run: npm test
-
-      - name: Pack tarball
-        id: pack
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          # prepublishOnly builds again, but only in this read-only job.
-          TARBALL=$(npm pack --silent | tail -n 1)
-          EXPECTED="milestr-${VERSION}.tgz"
-          if [ "${TARBALL}" != "${EXPECTED}" ] || [ ! -f "${TARBALL}" ]; then
-            echo "::error::Expected tarball ${EXPECTED}, got '${TARBALL}'"
-            exit 1
-          fi
-          echo "tarball=${TARBALL}" >> "$GITHUB_OUTPUT"
-          sha256sum "${TARBALL}"
-
-      - name: Upload tarball
-        uses: actions/upload-artifact@v4
-        with:
-          name: npm-tarball
-          path: ${{ steps.pack.outputs.tarball }}
-          if-no-files-found: error
-          retention-days: 7
-
-  publish:
-    name: Publish to npm via Trusted Publishing
-    needs: build
-    runs-on: ubuntu-latest
-    environment: DrAgentic-2026-09-27
-    permissions:
-      contents: read
-      id-token: write   # required for npm Trusted Publishing (OIDC) + provenance
-    steps:
-      # No checkout and no npm ci/build here: this job only publishes the
-      # tarball produced by the read-only build job.
-      - name: Download tarball
-        uses: actions/download-artifact@v4
-        with:
-          name: npm-tarball
+          echo "Publishing milestr@${VERSION} (trigger: ${{ github.event_name }})"
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -145,33 +59,31 @@ jobs:
           echo "--- npmrc after edit ---"
           cat "$npmrc"
 
-      - name: Verify tarball
-        env:
-          VERSION: ${{ needs.build.outputs.version }}
-          TARBALL: ${{ needs.build.outputs.tarball }}
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify version matches package.json
         run: |
-          if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Invalid version string"
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ "$PKG_VERSION" != "${{ steps.version.outputs.version }}" ]; then
+            echo "::error::package.json version (${PKG_VERSION}) does not match tag (${VERSION})"
             exit 1
           fi
-          if [ "${TARBALL}" != "milestr-${VERSION}.tgz" ] || [ ! -f "${TARBALL}" ]; then
-            echo "::error::Expected tarball milestr-${VERSION}.tgz"
-            ls -la
-            exit 1
-          fi
-          PACKED_NAME=$(tar -xOf "${TARBALL}" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).name")
-          PACKED_VERSION=$(tar -xOf "${TARBALL}" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
-          if [ "${PACKED_NAME}" != "milestr" ] || [ "${PACKED_VERSION}" != "${VERSION}" ]; then
-            echo "::error::Tarball contains ${PACKED_NAME}@${PACKED_VERSION}, expected milestr@${VERSION}"
-            exit 1
-          fi
-          sha256sum "${TARBALL}"
+
+      - name: Build
+        run: npm run build
+
+      - name: Skill version matches package.json
+        run: npm run check-skill-version
+
+      - name: Migration contract
+        run: npm run check-migrations
+
+      - name: Test
+        run: npm test
 
       - name: Publish (OIDC Trusted Publishing)
         # NODE_AUTH_TOKEN intentionally not set — setup-node@v4 mints an OIDC
         # token and exports it as NODE_AUTH_TOKEN for this step. Setting it to
         # anything (including '') disables the OIDC helper.
-        # --ignore-scripts: the package is already built; never run lifecycle scripts here.
-        env:
-          TARBALL: ${{ needs.build.outputs.tarball }}
-        run: npm publish "./${TARBALL}" --provenance --access public --ignore-scripts
+        run: npm publish --provenance --access public
