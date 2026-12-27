@@ -8,6 +8,7 @@ import { log } from '../data/logger';
 import { loadData, saveData, saveStaticSite, validateData } from '../data/store';
 import { CURRENT_DATA_VERSION } from '../data/migrations';
 import { publishDashboard } from '../data/publish';
+import { actionInstallSkill, actionUpdateSkill } from './skill';
 import { addActivityLog, cascadeUpdate, getTaskOrThrow, recalculateProgress, updateParentStatus } from './utils';
 
 export type ActionHandler = (ctx: ActionContext, args: ParsedArgs) => Promise<void>;
@@ -688,5 +689,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'create-kpi': actionCreateKpi,
   'update-kpi': actionUpdateKpi,
   'list-kpis': actionListKpis,
-  init: actionInit
+  init: actionInit,
+  'install-skill': actionInstallSkill,
+  'update-skill': actionUpdateSkill
 };

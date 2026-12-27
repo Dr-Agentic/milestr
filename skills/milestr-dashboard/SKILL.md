@@ -23,7 +23,7 @@ This file is the agent-use guide for any agent that operates a Milestr dashboard
 
 **The portable rule:** this file's `description:` frontmatter lists the trigger phrases ("create a milestone", "log KPI value", etc.). Any framework that supports skill loading can match on those and inject this file's contents into agent context when the user prompt matches.
 
-For the simplest case — an agent that has no skill loader — just point the agent at `SKILL.md` in the repo and let it read the file directly. The conventions and CLI recipes in here are language-agnostic.
+For the simplest case — an agent that has no skill loader — just point the agent at `skills/milestr-dashboard/SKILL.md` in the repo and let it read the file directly. The conventions and CLI recipes in here are language-agnostic.
 
 The skill version tracks the engine version. After every `git pull` on the engine repo, re-read this file or re-run your framework's skill refresh procedure.
 
@@ -374,6 +374,15 @@ npm run dev -- list --json | jq -r '.[] | select(.status == "blocked") | .id'
 This file's `version` frontmatter MUST match `package.json`'s `version`. The CI workflow fails the build if they diverge.
 
 When you bump `package.json` for a release, bump `version:` in this file in the same commit. The CI workflow runs `npm run check-skill-version` and fails the build if the two diverge.
+
+The npm package bundles this file at `dist/skill/SKILL.md`. To install or refresh the copy in your framework's skill directory from the installed CLI (instead of fetching it by hand), use:
+
+```bash
+milestr --agent <your-agent-name> install-skill --target <skills-dir> [--skill-name milestr-dashboard] [--force]
+milestr --agent <your-agent-name> update-skill   --target <skills-dir> [--skill-name milestr-dashboard] [--force]
+```
+
+`install-skill` refuses to overwrite an existing copy unless `--force`. `update-skill` does nothing if the installed copy matches the bundle, and otherwise overwrites only with `--force` (logging a `CHANGE:` row). Both print the installed path and skill version.
 
 ## Where to find more
 

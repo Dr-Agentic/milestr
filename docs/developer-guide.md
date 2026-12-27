@@ -34,7 +34,7 @@ npm run test:coverage
 - `data.json` only if the repo intentionally includes sanitized sample state
 - `sample-data.json` for generic examples
 - `tests/` for coverage and regression protection
-- `docs/` and `SKILL.md` for human and agent onboarding
+- `docs/` and `skills/milestr-dashboard/SKILL.md` for human and agent onboarding
 
 ## Files to keep ignored
 
