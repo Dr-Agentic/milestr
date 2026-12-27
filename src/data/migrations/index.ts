@@ -5,6 +5,7 @@ import { migrateOneTwoTwo } from './v1.2.1-to-v1.2.2';
 import { migrateOneTwoThree } from './v1.2.2-to-v1.3.0';
 import { migrateOneThreeOne } from './v1.3.0-to-v1.3.1';
 import { migrateOneThreeTwo } from './v1.3.1-to-v1.3.2';
+import { migrateOneFourZero } from './v1.3.2-to-v1.4.0';
 
 export const CURRENT_DATA_VERSION = MILESTR_VERSION;
 
@@ -64,6 +65,15 @@ export const MIGRATIONS: VersionMigration[] = [
     // This entry keeps `check-migrations` green. See CR-SelfHeal (issue #23).
     to: '1.3.2',
     migrate: migrateOneThreeTwo
+  },
+  {
+    from: ['1.3.0', '1.3.2'],
+    // No-op schema release for v1.4.0 (install-skill / update-skill).
+    // 1.3.0 is listed because the registry test treats the previous executable
+    // version of x.y.0 as x.(y-1).0. Lookup still prefers the earlier 1.3.0 → 1.3.1 step.
+    // The on-disk schema is unchanged. This entry keeps `check-migrations` green.
+    to: '1.4.0',
+    migrate: migrateOneFourZero
   }
 ];
 
