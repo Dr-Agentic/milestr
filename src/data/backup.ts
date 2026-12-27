@@ -115,6 +115,22 @@ export async function restoreBackup(paths: DataPaths, timestamp: string): Promis
   const emergencyName = `data-pre-restore-${backupTimestamp()}.json`;
   await fs.writeFile(path.join(paths.backupDir, emergencyName), currentRaw, 'utf8');
 
-  await fs.writeFile(paths.dataFile, rawBackup, 'utf8');
+  // Restoring is a CLI write. Stamp only the metadata timestamp so loadData()
+  // does not report the restored file as a manual edit. Keep the original
+  // backup payload otherwise intact, including legacy versions and extra fields.
+  const restoredAt = new Date().toISOString();
+  const original = parsed as Record<string, unknown>;
+  const originalMeta = original.meta && typeof original.meta === 'object' && !Array.isArray(original.meta)
+    ? original.meta as Record<string, unknown>
+    : {};
+  const restoredRaw = {
+    ...original,
+    meta: {
+      ...originalMeta,
+      lastUpdated: restoredAt
+    }
+  };
+  await fs.writeFile(paths.dataFile, `${JSON.stringify(restoredRaw, null, 2)}\n`, 'utf8');
+  validated.meta.lastUpdated = restoredAt;
   return validated;
 }

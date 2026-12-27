@@ -1,3 +1,4 @@
+import path from 'node:path';
 import fs from 'node:fs/promises';
 import syncFs from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -237,29 +238,29 @@ describe('publishDashboard', () => {
     await expect(publishDashboard(paths, data, { project: 'Bad Name!' })).rejects.toThrow('Invalid --project name');
   });
 
-  it('warns loudly when the deployed url is hex-prefixed (CF collision)', async () => {
+  it('reports the stable project url without warning for a normal hex-prefixed deployment', async () => {
     const { publishDashboard } = await import('../src/data/publish');
     const paths = await createTempPaths();
     const data = createSampleData();
-    // pin a project name so the test doesn't go through the create-from-scratch path
-    await fs.writeFile(paths.cloudflareConfigFile, JSON.stringify({ projectName: 'ai-agent-project' }), 'utf8');
+    await fs.writeFile(paths.cloudflareConfigFile, JSON.stringify({ projectName: 'cache-test-dashboard' }), 'utf8');
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
     spawnSyncMock
       .mockReturnValueOnce({ status: 0, stdout: '', stderr: '' })
       .mockImplementationOnce((_cmd, args, options) => {
-        expect(args).toContain('--project-name=ai-agent-project');
+        expect(args).toContain('--project-name=cache-test-dashboard');
         const outputPath = options.env.WRANGLER_OUTPUT_FILE_PATH as string;
-        syncFs.writeFileSync(outputPath, `${JSON.stringify({ type: 'pages-deploy', deployment: { url: 'https://d067e90f.ai-agent-project.pages.dev' } })}\n`, 'utf8');
+        const url = 'https://583bdaa4.cache-test-dashboard.pages.dev';
+        syncFs.writeFileSync(outputPath, [
+          JSON.stringify({ type: 'pages-deploy', pages_project: 'cache-test-dashboard', url }),
+          JSON.stringify({ type: 'pages-deploy-detailed', pages_project: 'cache-test-dashboard', url, environment: 'production' })
+        ].join('\n') + '\n', 'utf8');
         return { status: 0, stdout: '', stderr: '' };
       });
 
     const url = await publishDashboard(paths, data);
-    expect(url).toBe('https://d067e90f.ai-agent-project.pages.dev');
-    const logged = logSpy.mock.calls.map((c) => String(c[0])).join('\n');
-    expect(logged).toContain('WARNING: requested project name "ai-agent-project" was not available');
-    expect(logged).toContain('https://d067e90f.ai-agent-project.pages.dev');
-    expect(logged).toContain('milestr publish --project <unique-name>');
+    expect(url).toBe('https://cache-test-dashboard.pages.dev');
+    expect(logSpy.mock.calls.map((c) => String(c[0])).join('\n')).not.toContain('WARNING');
   });
 
   it('does not warn for a non-prefixed deployment url', async () => {
@@ -305,5 +306,129 @@ describe('publishDashboard', () => {
     expect(url).toBe(`https://${weirdProject}.pages.dev`);
     const logged = logSpy.mock.calls.map((c) => String(c[0])).join('\n');
     expect(logged).not.toContain('WARNING');
+  });
+});
+
+describe('publishDashboard URL and cache handling', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  async function publishWith(deployedUrl: string, options: { preview?: boolean; fallback?: boolean; create?: boolean } = {}) {
+    const { publishDashboard } = await import('../src/data/publish');
+    const paths = await createTempPaths();
+    const data = createSampleData();
+    data.tasks.ROOT.title = 'Cache Test Dashboard';
+    if (!options.create) {
+      await fs.writeFile(paths.cloudflareConfigFile, JSON.stringify({ projectName: 'cache-test-dashboard' }), 'utf8');
+    }
+    const envs: NodeJS.ProcessEnv[] = [];
+    spawnSyncMock.mockImplementation((_cmd, args, opts) => {
+      envs.push(opts.env);
+      if (args[1] === 'whoami') return { status: 0, stdout: 'ok', stderr: '' };
+      if (args[1] === 'pages' && args[2] === 'project' && args[3] === 'list') {
+        return { status: 0, stdout: '[]', stderr: '' };
+      }
+      if (args[1] === 'pages' && args[2] === 'project' && args[3] === 'create') {
+        return { status: 0, stdout: '', stderr: '' };
+      }
+      if (args[1] === 'pages' && args[2] === 'deploy') {
+        const entries = options.fallback ? [] : [
+          { type: 'pages-deploy', url: deployedUrl },
+          ...(options.preview ? [{ type: 'pages-deploy-detailed', url: deployedUrl, environment: 'preview' }] : [])
+        ];
+        syncFs.writeFileSync(opts.env.WRANGLER_OUTPUT_FILE_PATH as string, entries.map((entry) => JSON.stringify(entry)).join('\n'));
+        return { status: 0, stdout: options.fallback ? `Deployment complete: ${deployedUrl}` : '', stderr: '' };
+      }
+      throw new Error(`Unexpected wrangler call: ${args.join(' ')}`);
+    });
+    const url = await publishDashboard(paths, data);
+    return { url, paths, envs };
+  }
+
+  it('creates a project and reports its stable url from stdout without a false warning', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { url } = await publishWith('https://583bdaa4.cache-test-dashboard.pages.dev', { fallback: true, create: true });
+    expect(url).toBe('https://cache-test-dashboard.pages.dev');
+    expect(logSpy.mock.calls.flat().join('\n')).not.toContain('WARNING');
+  });
+
+  it.each([
+    'https://583bdaa4.cache-test-dashboard-abc.pages.dev',
+    'https://cache-test-dashboard-abc.pages.dev'
+  ])('reports the actual assigned subdomain and warns for %s', async (deployed) => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { url } = await publishWith(deployed);
+    expect(url).toBe('https://cache-test-dashboard-abc.pages.dev');
+    const logged = logSpy.mock.calls.flat().join('\n');
+    expect(logged).toContain('WARNING: requested project name "cache-test-dashboard" was not available');
+    expect(logged).toContain('https://cache-test-dashboard-abc.pages.dev');
+  });
+
+  it.each([
+    'https://dashboard.example.com',
+    'https://cache-test-dashboard.account.workers.dev'
+  ])('preserves a non-Pages url %s without warning', async (deployed) => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { url } = await publishWith(deployed);
+    expect(url).toBe(deployed);
+    expect(logSpy.mock.calls.flat().join('\n')).not.toContain('WARNING');
+  });
+
+  it('keeps the deployment url for a preview that did not update production', async () => {
+    const deployed = 'https://583bdaa4.cache-test-dashboard.pages.dev';
+    const { url } = await publishWith(deployed, { preview: true });
+    expect(url).toBe(deployed);
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('uses a writable dashboard cache when the default is unwritable', async () => {
+    vi.stubEnv('WRANGLER_CACHE_DIR', undefined);
+    const { publishDashboard } = await import('../src/data/publish');
+    const paths = await createTempPaths();
+    const modules = path.join(paths.dashboardDir, 'node_modules');
+    await fs.mkdir(modules);
+    await fs.chmod(modules, 0o555);
+    try {
+      const envs: NodeJS.ProcessEnv[] = [];
+      spawnSyncMock.mockImplementation((_cmd, args, opts) => {
+        envs.push(opts.env);
+        if (args[1] === 'whoami') return { status: 0, stdout: 'ok', stderr: '' };
+        if (args[2] === 'list') return { status: 0, stdout: '[]', stderr: '' };
+        if (args[2] === 'project') return { status: 0, stdout: '', stderr: '' };
+        if (args[2] === 'deploy') {
+          syncFs.writeFileSync(opts.env.WRANGLER_OUTPUT_FILE_PATH as string,
+            JSON.stringify({ type: 'pages-deploy', url: 'https://583bdaa4.ai-agent-project.pages.dev' }));
+          return { status: 0, stdout: '', stderr: '' };
+        }
+        throw new Error(`Unexpected wrangler call: ${args.join(' ')}`);
+      });
+
+      await publishDashboard(paths, createSampleData());
+      const expected = path.join(paths.dashboardDir, '.wrangler', 'cache');
+      expect(envs).toHaveLength(4);
+      expect(envs[0]?.WRANGLER_CACHE_DIR).toBe(expected);
+      for (const env of envs) {
+        // After the first call, Wrangler's own lookup also finds this local cache.
+        expect(env.WRANGLER_CACHE_DIR ?? expected).toBe(expected);
+      }
+      expect(syncFs.statSync(expected).isDirectory()).toBe(true);
+      expect(process.env.WRANGLER_CACHE_DIR).toBeUndefined();
+    } finally {
+      await fs.chmod(modules, 0o755);
+      await fs.rm(paths.dashboardDir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not override a user-provided Wrangler cache directory', async () => {
+    vi.stubEnv('WRANGLER_CACHE_DIR', '/custom/wrangler-cache');
+    const { paths, envs } = await publishWith('https://583bdaa4.cache-test-dashboard.pages.dev', { create: true });
+    for (const env of envs) expect(env.WRANGLER_CACHE_DIR).toBe('/custom/wrangler-cache');
+    expect(syncFs.existsSync(path.join(paths.dashboardDir, '.wrangler'))).toBe(false);
   });
 });

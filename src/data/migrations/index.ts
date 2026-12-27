@@ -6,6 +6,7 @@ import { migrateOneTwoThree } from './v1.2.2-to-v1.3.0';
 import { migrateOneThreeOne } from './v1.3.0-to-v1.3.1';
 import { migrateOneThreeTwo } from './v1.3.1-to-v1.3.2';
 import { migrateOneFourZero } from './v1.3.2-to-v1.4.0';
+import { migrateOneFourOne } from './v1.4.0-to-v1.4.1';
 
 export const CURRENT_DATA_VERSION = MILESTR_VERSION;
 
@@ -74,6 +75,13 @@ export const MIGRATIONS: VersionMigration[] = [
     // The on-disk schema is unchanged. This entry keeps `check-migrations` green.
     to: '1.4.0',
     migrate: migrateOneFourZero
+  },
+  {
+    from: ['1.4.0'],
+    // No-op schema release for v1.4.1 (publishing and restore fixes).
+    // The on-disk schema is unchanged. This entry keeps check-migrations green.
+    to: '1.4.1',
+    migrate: migrateOneFourOne
   }
 ];
 

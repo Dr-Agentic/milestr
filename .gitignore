@@ -10,3 +10,4 @@ node_modules/
 *.backup.*
 *.lock
 *.tgz
+.wrangler/
