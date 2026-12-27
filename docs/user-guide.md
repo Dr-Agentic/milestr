@@ -1,6 +1,6 @@
 # Milestr User Guide
 
-Milestr is a local CLI dashboard for tracking goals, milestones, initiatives, tasks, and KPIs. It stores state in `data.json`, renders `dashboard.html`, and can publish the static site to Cloudflare Pages.
+Milestr is a local CLI dashboard for AI coding agents, such as Claude Code, Cursor, Codex, and Grok Bot, and for other AI agents and humans. It tracks goals, milestones, initiatives, tasks, and KPIs, stores state in `data.json`, renders `dashboard.html`, and can publish the static site to Cloudflare Pages.
 
 ## What it does
 
@@ -38,7 +38,11 @@ npm run dev -- --agent your-name export
 
 `publish` uses `wrangler login` for Cloudflare authentication. On first publish, Milestr derives the Pages project name from the dashboard root title, creates the project if needed, and then deploys the generated `site/index.html`.
 
-The command prints the final Pages URL to stdout so agents and humans can reuse it safely.
+The command prints the stable Pages project URL to stdout so agents and humans can reuse it safely. If Cloudflare assigned the project a different subdomain, Milestr prints that actual URL. Preview deployments report their deployment URL.
+
+If automatic publishing fails after a local change, Milestr keeps the saved dashboard, prints a warning to stderr, and exits successfully. Retry publishing with `milestr publish`. An explicit `publish` command exits with an error if publishing fails.
+
+If Wrangler's default cache is not writable and `WRANGLER_CACHE_DIR` is unset, Milestr uses `.wrangler/cache` in the dashboard directory, or a private temporary directory if that is unavailable. A user-provided `WRANGLER_CACHE_DIR` is always preserved.
 
 ## Data files
 

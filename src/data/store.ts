@@ -109,6 +109,20 @@ export async function saveData(paths: DataPaths, data: DashboardData, agent: str
   }
 
   await saveStaticSite(paths, data);
-  const publishedUrl = await publishDashboard(paths, data);
+  const publishedUrl = await publishAfterLocalWrite(paths, data);
   return { publishedUrl };
+}
+
+/** Publishing is best-effort after a successful local mutation. */
+export async function publishAfterLocalWrite(paths: DataPaths, data: DashboardData): Promise<string | null> {
+  try {
+    return await publishDashboard(paths, data);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(
+      `[dashboard] WARNING: Local dashboard was saved, but publishing to Cloudflare failed: ${message}`
+    );
+    console.error('[dashboard]          The online dashboard may be missing or out of date. Retry with `milestr publish`.');
+    return null;
+  }
 }

@@ -1,6 +1,6 @@
-# Milestr — AI Agent Goal & Milestone Dashboard
+# Milestr — Project and Milestone Tracking CLI for AI Coding Agents
 
-> OpenCLAW and Hermes agent-powered milestone tracking dashboard. Built for AI agents to manage large projects, track progress, and maintain accountability across goals, milestones, initiatives, tasks, and KPIs.
+> Milestr is an open-source, local-first CLI that lets AI coding agents and other AI agents track goals, milestones, initiatives, tasks, and KPIs. Use it with Claude Code, Cursor, Codex, Grok Bot, or any agent that can run shell commands, and share progress through an auto-generated HTML dashboard.
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen)
@@ -10,14 +10,17 @@
 
 ## What is Milestr?
 
-Milestr is a lightweight, terminal-driven project and milestone tracking dashboard designed for AI agents (and humans) who need to track progress, log activity, and visualize KPIs across goals, milestones, initiatives, tasks, and KPIs.
+Milestr is a project management and progress tracking tool for AI agent workflows. Agents and humans update a local `data.json` file through the `milestr` command, and Milestr generates a `dashboard.html` file that people can open in a browser. The dashboard can also be published to Cloudflare Pages.
 
 It gives agents a structured way to:
-- **Track progress** across goals, milestones, initiatives, and tasks
-- **Log activity** with timestamps and agent attribution
-- **Visualize** via a self-updating HTML dashboard (KPIs + Timeline, Tree, Kanban, List views)
-- **Stay accountable** — every change is logged, every status update is recorded
-- **Track KPIs** — live KPI cards with values, trends, and data sources
+- **Track progress** across goals, milestones, initiatives, and tasks, with child progress rolling up to parent items
+- **Log activity** with timestamps and agent attribution, so work remains reviewable across sessions and between agents
+- **Visualize** project status in KPIs, Timeline, Tree, Kanban, and List views
+- **Track KPIs** with values, trends, and data sources
+- **Share the dashboard** by publishing it to Cloudflare Pages
+- **Recover earlier state** with automatic backups and restore
+
+To teach an agent how to use Milestr, install the bundled agent skill with `milestr install-skill` and refresh it after upgrading with `milestr update-skill`. Agents that do not load skills can run the same CLI commands directly.
 
 ---
 
@@ -48,13 +51,13 @@ Milestr ships its agent skill (`skills/milestr-dashboard/SKILL.md`) inside the n
 
 ```bash
 # First-time install into a framework's skill folder (writes <target>/milestr-dashboard/SKILL.md)
-milestr --agent operator install-skill --target ~/.hermes/skills/productivity
+milestr --agent operator install-skill --target ~/.claude/skills
 
 # Preview into a temp dir before committing to a real skill folder
 milestr --agent operator install-skill --target /tmp/preview
 
 # Refresh an installed copy after an upgrade (overwrites only with --force)
-milestr --agent operator update-skill --target ~/.hermes/skills/productivity --force
+milestr --agent operator update-skill --target ~/.claude/skills --force
 ```
 
 - `--skill-name <name>` changes the folder name (default `milestr-dashboard`; use `milestr-cli` if your copy was installed under that name).
@@ -296,22 +299,40 @@ milestr/
 
 ---
 
-## OpenCLAW Integration
+## Using Milestr with AI Agents
 
-Milestr is designed to run as an agent-owned tool within [OpenCLAW](https://github.com/openclaw/openclaw). Agents call the CLI directly via `exec` calls, passing their agent name for attribution.
+Any AI agent that can run shell commands can use Milestr, including Claude Code, Cursor, Codex, Grok Bot, OpenCLAW, and Hermes. The agent calls the CLI directly and passes its name with `--agent` for attribution.
 
-Example OpenCLAW agent task file:
+```bash
+# Install the bundled skill for Claude Code or Codex
+milestr --agent operator install-skill --target ~/.claude/skills
+milestr --agent operator install-skill --target ~/.codex/skills
 
-```typescript
-// Track a milestone
-await exec(`npm run dev -- --agent planner status M1 ongoing`);
+# Track a milestone
+milestr --agent planner status M1 ongoing
 
-// Log a KPI update
-await exec(`npm run dev -- --agent operator update-kpi --id kpi-users --value 42 --trend up`);
+# Log a KPI update
+milestr --agent operator update-kpi --id kpi-users --value 42 --trend up
 
-// View dashboard
-await exec(`open dashboard.html`);
+# Read the current task list as JSON
+milestr --agent planner list --json
+
+# Publish the dashboard to Cloudflare Pages
+milestr --agent operator publish
 ```
+
+For Cursor, Grok Bot, Hermes, or another agent, pass the folder where that agent loads skills to `--target`, or give the agent the contents of the bundled skill.
+
+### Frequently asked questions
+
+**Where does Milestr store project data?**
+Milestr stores project data in a local `data.json` file and generates a local HTML dashboard. When the data changes through the CLI, Milestr also attempts to publish the dashboard to Cloudflare Pages. If automatic publishing fails, the local change is kept.
+
+**How can an AI agent share its project progress with people?**
+People can open the generated `dashboard.html` locally or use the Cloudflare Pages URL. The agent can run `milestr --agent operator publish` to redeploy the dashboard.
+
+**Is Milestr open source?**
+Yes. Milestr is released under the MIT license and requires Node.js 22 or later.
 
 ---
 

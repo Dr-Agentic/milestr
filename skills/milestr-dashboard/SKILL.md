@@ -1,7 +1,7 @@
 ---
 name: milestr-dashboard
 description: Use when operating a Milestr dashboard instance — a TypeScript CLI that tracks hierarchical tasks (goal → milestone → initiative → task) and KPIs for a single project. Triggers on requests like "create a milestone", "log KPI value", "update task status", "set progress", "export the dashboard", "publish to Cloudflare Pages", "check task list", "back up the data", or any work that writes to or reads from a `data.json` Milestr file. Load this skill before running `npm run dev` against a Milestr instance.
-version: 1.4.0
+version: 1.4.1
 author: Stewart (strategy agent for Morsy) and the Milestr maintainers
 license: MIT
 metadata:
@@ -287,6 +287,8 @@ npm run dev -- --agent teggy export
 npm run dev -- --agent teggy publish
 ```
 
+If automatic publishing fails after a local write, the local change is kept and the command exits successfully with a warning on stderr. Check stderr and retry with `publish` when needed. An explicit `publish` command fails if it cannot publish.
+
 ## Environment variables
 
 ### `MILESTR_AGENT` — set your agent identity once
@@ -338,6 +340,7 @@ npm run dev -- list --json | jq -r '.[] | select(.status == "blocked") | .id'
 | `dashboard.log` | Append-only change log with timestamp + agent + action |
 | `.dashboard.lock` | PID-based file lock, prevents concurrent writes |
 | `.milestr-cloudflare.json` | Cloudflare Pages project name for `publish` (gitignored) |
+| `.wrangler/cache/` | Fallback Wrangler cache when its default cache is not writable (gitignored) |
 
 ## Common pitfalls
 

@@ -172,3 +172,50 @@ describe('restoreBackup hardening', () => {
     expect(original).toBeDefined();
   });
 });
+
+describe('restore write detection', () => {
+  it.each(['1.4.0', '1.2.1'])('stamps a restored %s backup without changing dashboard content or logging MANUAL_EDIT', async (version) => {
+    const { loadData } = await import('../src/data/store');
+    const paths = await createTempPaths();
+    const backup = createSampleData();
+    backup.meta.version = version;
+    backup.meta.lastUpdated = '2020-01-01T00:00:00.000Z';
+    const backupWithExtra = { ...backup, customField: 'preserve me' };
+    await writeData(paths, backup);
+    await fs.mkdir(paths.backupDir, { recursive: true });
+    const id = '2020-01-01T00-00-00-000Z';
+    const backupFile = path.join(paths.backupDir, `data-${id}.json`);
+    const backupRaw = JSON.stringify(backupWithExtra, null, 2);
+    await fs.writeFile(backupFile, backupRaw, 'utf8');
+
+    const changed = createSampleData();
+    changed.tasks.I1.title = 'Changed after backup';
+    await writeData(paths, changed);
+
+    const before = Date.now();
+    const restored = await restoreBackup(paths, id);
+    const written = await readJson<typeof backupWithExtra>(paths.dataFile);
+    const stamped = Date.parse(written.meta.lastUpdated);
+    expect(stamped).toBeGreaterThanOrEqual(before);
+    expect(stamped).toBeLessThanOrEqual(Date.now());
+    expect(written).toEqual({
+      ...backupWithExtra,
+      meta: { ...backup.meta, lastUpdated: written.meta.lastUpdated }
+    });
+    expect(restored.meta.lastUpdated).toBe(written.meta.lastUpdated);
+    expect(await fs.readFile(backupFile, 'utf8')).toBe(backupRaw);
+
+    const loaded = await loadData(paths);
+    await loadData(paths);
+    expect(loaded.tasks).toEqual(backup.tasks);
+    expect(loaded.kpis).toEqual(backup.kpis);
+    const log = await fs.readFile(paths.logFile, 'utf8').catch(() => '');
+    expect(log).not.toContain('MANUAL_EDIT');
+
+    // A later out-of-band edit must still be detected.
+    const later = new Date(Date.now() + 10000);
+    await fs.utimes(paths.dataFile, later, later);
+    await loadData(paths);
+    expect(await fs.readFile(paths.logFile, 'utf8')).toContain('MANUAL_EDIT');
+  });
+});

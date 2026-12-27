@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import readline from 'node:readline/promises';
 import type { CloudflarePublishConfig, DashboardData, DataPaths } from '../types';
 import { CliError } from '../errors';
+import { wranglerCacheEnv } from './wranglerCache';
 
 interface WranglerResult {
   code: number;
@@ -17,6 +18,7 @@ function runWrangler(args: string[], cwd: string, inherit = false, extraEnv?: No
     cwd,
     env: {
       ...process.env,
+      ...wranglerCacheEnv(cwd),
       ...extraEnv
     },
     encoding: 'utf8',
@@ -232,28 +234,56 @@ async function parsePagesDeployUrl(outputFilePath: string, stdout: string, stder
   throw new CliError('Cloudflare deploy succeeded but no deployment URL was found');
 }
 
-function isHexPrefixedSubdomain(hostname: string, expectedProject: string): boolean {
-  // Cloudflare Pages appends an 8-char hex prefix to a taken slug, e.g.
-  // "d067e90f.clawy-ops.pages.dev" when "clawy-ops" is unavailable.
-  // Match an exact 8-hex prefix + "." + expectedProject + ".pages.dev"
-  // (not just "starts with" — that would false-positive on slug-with-hyphen
-  // collisions like "myproject-foo.pages.dev" if the expected is "project-foo").
-  const escaped = expectedProject.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^[a-f0-9]{8}\\.${escaped}\\.pages\\.dev$`, 'i').test(hostname);
+async function isPreviewDeployment(outputFilePath: string): Promise<boolean> {
+  const raw = await fs.readFile(outputFilePath, 'utf8');
+  let preview = false;
+  for (const line of raw.split('\n')) {
+    if (!line.trim()) continue;
+    const entry = JSON.parse(line) as { type?: string; environment?: string } | null;
+    if (entry?.type === 'pages-deploy-detailed') {
+      preview = entry.environment === 'preview';
+    }
+  }
+  return preview;
 }
 
-function warnIfHexPrefixed(deployedUrl: string, expectedProject: string): void {
-  let hostname: string;
+function reportedPagesUrl(deployedUrl: string, expectedProject: string, preview: boolean): string {
+  let parsed: URL;
   try {
-    hostname = new URL(deployedUrl).hostname;
+    parsed = new URL(deployedUrl);
   } catch {
-    return;
+    return deployedUrl;
   }
-  if (isHexPrefixedSubdomain(hostname, expectedProject)) {
+
+  const hostname = parsed.hostname.toLowerCase();
+  if (!hostname.endsWith('.pages.dev')) {
+    return deployedUrl;
+  }
+
+  // Production and preview deployments use <deployment>.<project>.pages.dev.
+  // The deployment prefix is normal and does not mean the project name was taken.
+  const labels = hostname.slice(0, -'.pages.dev'.length).split('.');
+  if (labels.length < 1 || labels.length > 2 || labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label))) {
+    return deployedUrl;
+  }
+
+  const actualProject = labels[labels.length - 1]!;
+  const expected = expectedProject.toLowerCase();
+  const stableUrl = `https://${actualProject}.pages.dev`;
+
+  // Cloudflare adds a hyphenated suffix to the project subdomain when the
+  // requested pages.dev name is already used by another account.
+  if (actualProject !== expected && actualProject.startsWith(`${expected}-`)) {
     console.log(`[dashboard] WARNING: requested project name "${expectedProject}" was not available`);
-    console.log(`[dashboard]          on Cloudflare Pages; deploying to "${deployedUrl}".`);
-    console.log(`[dashboard]          To use the unprefixed name, change the project with \`milestr publish --project <unique-name>\` or pick a different pin in .milestr-cloudflare.json.`);
+    console.log(`[dashboard]          on Cloudflare Pages; deploying to "${stableUrl}".`);
+    console.log('[dashboard]          To use the unprefixed name, change the project with `milestr publish --project <unique-name>` or pick a different pin in .milestr-cloudflare.json.');
   }
+
+  // A preview deployment does not update the production URL.
+  if (preview) {
+    return deployedUrl;
+  }
+  return stableUrl;
 }
 
 export interface PublishOptions {
@@ -283,8 +313,8 @@ export async function publishDashboard(
 
   try {
     const deployedUrl = await parsePagesDeployUrl(outputFilePath, deploy.stdout, deploy.stderr);
-    warnIfHexPrefixed(deployedUrl, projectName);
-    return deployedUrl;
+    const preview = await isPreviewDeployment(outputFilePath);
+    return reportedPagesUrl(deployedUrl, projectName, preview);
   } finally {
     await fs.rm(outputFilePath, { force: true });
   }

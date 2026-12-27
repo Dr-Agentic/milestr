@@ -5,7 +5,7 @@ import { VALID_STATUSES } from '../types';
 import { CliError, ConflictError } from '../errors';
 import { createBackup, listBackups, restoreBackup } from '../data/backup';
 import { log } from '../data/logger';
-import { loadData, saveData, saveStaticSite, validateData } from '../data/store';
+import { loadData, publishAfterLocalWrite, saveData, saveStaticSite, validateData } from '../data/store';
 import { CURRENT_DATA_VERSION } from '../data/migrations';
 import { publishDashboard } from '../data/publish';
 import { actionInstallSkill, actionUpdateSkill } from './skill';
@@ -416,7 +416,7 @@ export const actionRestore: ActionHandler = async (ctx, args) => {
   // receives the same automatic migration as every other CLI command.
   restored = await loadData(ctx.paths);
   await saveStaticSite(ctx.paths, restored);
-  const publishedUrl = await publishDashboard(ctx.paths, restored);
+  const publishedUrl = await publishAfterLocalWrite(ctx.paths, restored);
   log('Restored from backup: ' + timestamp);
   logPublishedUrl(publishedUrl);
 };
@@ -653,7 +653,7 @@ export const actionInit: ActionHandler = async (ctx, args) => {
   await fs.mkdir(path.dirname(targetPath), { recursive: true });
   await fs.writeFile(targetPath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
   await saveStaticSite(ctx.paths, data);
-  const publishedUrl = await publishDashboard(ctx.paths, data);
+  const publishedUrl = await publishAfterLocalWrite(ctx.paths, data);
 
   if (jsonMode) {
     console.log(JSON.stringify(data, null, 2));
