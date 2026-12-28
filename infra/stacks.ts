@@ -27,6 +27,8 @@ export interface InfraOptions {
   assetDirectory: string;
   appOrigin?: string;
   allowedEmails?: string[];
+  googleClientId?: string;
+  googleSecretArn?: string;
 }
 
 type Service = 'auth' | 'dashboards' | 'mcp' | 'rendering';
@@ -163,13 +165,16 @@ export function buildInfrastructure(app: App, options: InfraOptions): Record<str
   const authTable = table(authStack, 'AuthTable', 'auth', authKms);
   parameter(authStack, 'auth-table', authTable.tableName);
 
-  const googleSecret = new secrets.Secret(authStack, 'GoogleSecret', {
-    secretName: prefix + '/google-oauth',
-    encryptionKey: authKms,
-    description: 'Google OAuth client secret; populate outside the repository',
-    removalPolicy: retain
-  });
-  const googleClientId = app.node.tryGetContext('googleClientId') as string | undefined;
+  const googleSecretArn = options.googleSecretArn ?? (app.node.tryGetContext('googleSecretArn') as string | undefined);
+  const googleSecret: secrets.ISecret = googleSecretArn
+    ? secrets.Secret.fromSecretCompleteArn(authStack, 'GoogleSecret', googleSecretArn)
+    : new secrets.Secret(authStack, 'GoogleSecret', {
+        secretName: prefix + '/google-oauth',
+        encryptionKey: authKms,
+        description: 'Google OAuth client secret; populate outside the repository',
+        removalPolicy: retain
+      });
+  const googleClientId = options.googleClientId ?? (app.node.tryGetContext('googleClientId') as string | undefined);
   const userPool = new cognito.UserPool(authStack, 'Users', {
     userPoolName: prefix + '-users',
     selfSignUpEnabled: false,
@@ -180,8 +185,9 @@ export function buildInfrastructure(app: App, options: InfraOptions): Record<str
     userPool,
     cognitoDomain: { domainPrefix: prefix + '-' + authStack.account }
   });
+  let googleProvider: cognito.UserPoolIdentityProviderGoogle | undefined;
   if (googleClientId) {
-    const provider = new cognito.UserPoolIdentityProviderGoogle(authStack, 'Google', {
+    googleProvider = new cognito.UserPoolIdentityProviderGoogle(authStack, 'Google', {
       userPool,
       clientId: googleClientId,
       clientSecretValue: googleSecret.secretValue,
@@ -192,7 +198,6 @@ export function buildInfrastructure(app: App, options: InfraOptions): Record<str
         fullname: cognito.ProviderAttribute.GOOGLE_NAME
       }
     });
-    userPool.node.addDependency(provider);
   }
 
   const appOrigin = options.appOrigin ?? 'https://app.example.invalid';
@@ -204,11 +209,12 @@ export function buildInfrastructure(app: App, options: InfraOptions): Record<str
       scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
       callbackUrls: [appOrigin + '/auth/google/callback']
     },
-    supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.GOOGLE],
+    supportedIdentityProviders: googleProvider
+      ? [cognito.UserPoolClientIdentityProvider.GOOGLE]
+      : [cognito.UserPoolClientIdentityProvider.COGNITO],
     preventUserExistenceErrors: true
   });
-  const google = authStack.node.tryFindChild('Google');
-  if (google) client.node.addDependency(google);
+  if (googleProvider) client.node.addDependency(googleProvider);
 
   const authFn = createFunction(authStack, 'auth', 'auth', authKms, {
     MILESTR_AUTH_TABLE: authTable.tableName,
@@ -232,9 +238,30 @@ export function buildInfrastructure(app: App, options: InfraOptions): Record<str
   const dashTable = table(dashStack, 'DashboardsTable', 'dashboards', dataKms, true);
   const historyTable = table(dashStack, 'HistoryTable', 'dashboard-history', dataKms);
   const documents = bucket(dashStack, 'Documents', dataKms);
+  const backupBucketName = lookup(dashStack, 'backup-bucket');
+  const backupKmsForDash = importKey(dashStack, backupKey);
+  // S3 replication role lives alongside Documents so backups can deploy first without reading documents-bucket.
+  const replicationRole = new iam.Role(dashStack, 'DocumentReplicationRole', {
+    assumedBy: new iam.ServicePrincipal('s3.amazonaws.com')
+  });
+  replicationRole.addToPolicy(new iam.PolicyStatement({
+    actions: ['s3:GetReplicationConfiguration', 's3:ListBucket'],
+    resources: [documents.bucketArn]
+  }));
+  replicationRole.addToPolicy(new iam.PolicyStatement({
+    actions: ['s3:GetObjectVersionForReplication', 's3:GetObjectVersionAcl', 's3:GetObjectVersionTagging'],
+    resources: [documents.arnForObjects('dashboards/*')]
+  }));
+  replicationRole.addToPolicy(new iam.PolicyStatement({
+    actions: ['s3:ReplicateObject', 's3:ReplicateDelete', 's3:ReplicateTags'],
+    resources: ['arn:aws:s3:::' + backupBucketName + '/dashboards/*']
+  }));
+  dataKms.grantDecrypt(replicationRole);
+  backupKmsForDash.grantEncrypt(replicationRole);
+
   const cfnDocuments = documents.node.defaultChild as s3.CfnBucket;
   cfnDocuments.replicationConfiguration = {
-    role: lookup(dashStack, 'backup-replication-role-arn'),
+    role: replicationRole.roleArn,
     rules: [
       {
         id: 'replicate-dashboard-documents-to-dr',
@@ -246,9 +273,9 @@ export function buildInfrastructure(app: App, options: InfraOptions): Record<str
           sseKmsEncryptedObjects: { status: 'Enabled' }
         },
         destination: {
-          bucket: 'arn:aws:s3:::' + lookup(dashStack, 'backup-bucket'),
+          bucket: 'arn:aws:s3:::' + backupBucketName,
           encryptionConfiguration: {
-            replicaKmsKeyId: importKey(dashStack, backupKey).keyArn
+            replicaKmsKeyId: backupKmsForDash.keyArn
           }
         }
       }
@@ -525,29 +552,17 @@ export function buildInfrastructure(app: App, options: InfraOptions): Record<str
     schedule.addResourceDependency(scheduleGroup);
   }
 
-  // S3 replication role for replicating dashboard documents into the disaster-recovery backup bucket.
-  const replicationRole = new iam.Role(backups, 'DocumentReplicationRole', {
-    assumedBy: new iam.ServicePrincipal('s3.amazonaws.com')
-  });
-  const docsBucketArn = 'arn:aws:s3:::' + lookup(backups, 'documents-bucket');
-  replicationRole.addToPolicy(new iam.PolicyStatement({
-    actions: ['s3:GetReplicationConfiguration', 's3:ListBucket'],
-    resources: [docsBucketArn]
-  }));
-  replicationRole.addToPolicy(new iam.PolicyStatement({
-    actions: ['s3:GetObjectVersionForReplication', 's3:GetObjectVersionAcl', 's3:GetObjectVersionTagging'],
-    resources: [docsBucketArn + '/dashboards/*']
-  }));
-  replicationRole.addToPolicy(new iam.PolicyStatement({
-    actions: ['s3:ReplicateObject', 's3:ReplicateDelete', 's3:ReplicateTags'],
-    resources: [backupBucket.arnForObjects('dashboards/*')]
-  }));
-  backupDataKms.grantDecrypt(replicationRole);
-  backupKms.grantEncrypt(replicationRole);
-
   parameter(backups, 'backup-bucket', backupBucket.bucketName);
   parameter(backups, 'deletion-ledger-bucket', deletionLedger.bucketName);
-  parameter(backups, 'backup-replication-role-arn', replicationRole.roleArn);
+
+  // Explicit cross-stack deploy order matching SSM parameter reads so a fresh account deploys in a single pass.
+  dashStack.addStackDependency(backups);
+  edge.addStackDependency(staticStack);
+  edge.addStackDependency(authStack);
+  edge.addStackDependency(dashStack);
+  edge.addStackDependency(mcpStack);
+  edge.addStackDependency(renderStack);
+  edgePermissions.addStackDependency(staticStack);
 
   new CfnOutput(edge, 'AppUrl', { value: 'https://' + appDistribution.distributionDomainName });
   new CfnOutput(edge, 'ViewUrl', { value: 'https://' + viewDistribution.distributionDomainName });
