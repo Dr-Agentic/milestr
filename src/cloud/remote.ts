@@ -4,13 +4,26 @@ import type { McpBackend } from '../mcp/server';
 import { readDocument } from '../mcp/contract';
 import { exportDashboardHtml } from '../ui/dashboardHtml';
 import { credentialFromRequest } from './auth';
-import { fail, header, json, rejectUrlTokens } from './common';
+import { errorResponse, fail, header, json, rejectUrlTokens } from './common';
 import type { Bus, HttpRequest, HttpResponse } from './common';
 
 export class RemoteMcpService {
   constructor(private readonly options: { bus: Bus; appOrigin: string }) {}
 
   async http(req: HttpRequest): Promise<HttpResponse> {
+    try {
+      return await this.handle(req);
+    } catch (error) {
+      // Match the local server: unauthenticated /mcp responses advertise OAuth resource metadata.
+      const response = errorResponse(error);
+      if (response.status === 401 && req.path === '/mcp') {
+        response.headers['www-authenticate'] = 'Bearer resource_metadata="' + this.options.appOrigin + '/.well-known/oauth-protected-resource"';
+      }
+      return response;
+    }
+  }
+
+  private async handle(req: HttpRequest): Promise<HttpResponse> {
     rejectUrlTokens(req);
     if (req.path !== '/mcp') return fail('NOT_FOUND', 'Route not found');
     const origin = header(req, 'origin');

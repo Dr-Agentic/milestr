@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Milestr — Milestone tracking for AI coding agents and the people working with them</title>
+  <meta name="description" content="Milestr tracks goals, milestones, KPIs, and activity for AI coding agents and humans. Use the local CLI, the hosted MCP server, or the Milestr Cloud web app.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700;800&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --sky-0: #f7f6f1;
+      --sky-1: #dff0f8;
+      --sky-2: #a9dcf0;
+      --sky-3: #6ec6ea;
+      --ink: #0d1a1f;
+      --ink-2: #2b444e;
+      --ink-mute: #5b7885;
+      --accent: #f2650a;
+      --accent-deep: #c14a00;
+      --accent-soft: rgba(242, 101, 10, .11);
+      --accent-line: rgba(242, 101, 10, .32);
+      --paper: rgba(255, 255, 255, .72);
+      --paper-solid: #ffffff;
+      --line: #dfe6ea;
+      --line-soft: rgba(13, 26, 31, .06);
+      --blue: #2d6fa8;
+      --cyan: #6ec6ea;
+      --violet: #4a8fd0;
+      --grad: linear-gradient(120deg, #2d6fa8 0%, #4a8fd0 55%, #6ec6ea 100%);
+      --display: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --ease: cubic-bezier(.22, .61, .36, 1);
+      --ease-out: cubic-bezier(.16, 1, .3, 1);
+      --wrap: 1180px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --sky-0: #07131a;
+        --sky-1: #0b1e29;
+        --sky-2: #0e2734;
+        --sky-3: #123243;
+        --ink: #f2f8fa;
+        --ink-2: #cfe2ea;
+        --ink-mute: #9fbcc8;
+        --accent: #ff8a3d;
+        --accent-deep: #ffa96b;
+        --accent-soft: rgba(255, 138, 61, .14);
+        --accent-line: rgba(255, 138, 61, .36);
+        --paper: rgba(12, 30, 40, .7);
+        --paper-solid: #0d1f2a;
+        --line: rgba(180, 215, 230, .16);
+        --line-soft: rgba(180, 215, 230, .08);
+        --blue: #6eb4e0;
+        --cyan: #38c6f2;
+        --violet: #7cc0f0;
+        --grad: linear-gradient(120deg, #6eb4e0 0%, #7cc0f0 55%, #38c6f2 100%);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--sky-0);
+      color: var(--ink);
+      font-family: var(--display);
+      font-size: 16px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      pointer-events: none;
+      background:
+        radial-gradient(120% 78% at 78% 6%, var(--sky-3) 0%, transparent 58%),
+        radial-gradient(96% 62% at 8% 96%, var(--sky-1) 0%, transparent 62%),
+        linear-gradient(178deg, var(--sky-2) 0%, var(--sky-1) 42%, var(--sky-0) 78%);
+    }
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      opacity: .5;
+      background:
+        radial-gradient(60% 40% at 88% 78%, var(--accent-soft) 0%, transparent 70%),
+        radial-gradient(52% 36% at 6% 14%, rgba(255, 255, 255, .45) 0%, transparent 72%);
+    }
+    a { color: inherit; }
+    .wrap { width: 100%; max-width: var(--wrap); margin: 0 auto; padding: 0 28px; }
+    .skip { position: absolute; left: -999px; top: 8px; }
+    .skip:focus { left: 16px; background: var(--paper-solid); padding: 8px 12px; border-radius: 8px; z-index: 80; }
+
+    .nav {
+      position: sticky; top: 0; z-index: 60;
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      background: color-mix(in srgb, var(--sky-0) 72%, transparent);
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .nav-in { display: flex; align-items: center; gap: 28px; min-height: 74px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: -.03em; text-decoration: none; font-size: 18px; }
+    .brand .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+    .nav-links { display: flex; gap: 24px; margin-left: auto; }
+    .nav-links a { font-size: 13.5px; font-weight: 600; color: var(--ink-2); text-decoration: none; }
+    .nav-links a:hover { color: var(--accent); }
+    .nav-right { display: flex; align-items: center; gap: 12px; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+      border-radius: 999px; padding: 13px 22px; font: inherit; font-size: 14px; font-weight: 700;
+      letter-spacing: -.005em; text-decoration: none; border: 1px solid transparent; cursor: pointer;
+      transition: transform .35s var(--ease-out), background .35s var(--ease), box-shadow .35s var(--ease), color .35s var(--ease), border-color .35s var(--ease);
+    }
+    .btn .arw { transition: transform .35s var(--ease-out); }
+    .btn:hover .arw { transform: translateX(4px); }
+    .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 10px 30px -12px rgba(242, 101, 10, .6); }
+    .btn-primary:hover { background: var(--accent-deep); transform: translateY(-2px); }
+    .btn-ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); transform: translateY(-2px); }
+    .btn:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+    .hero { padding: 84px 0 36px; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 11px;
+      font-family: var(--mono); font-size: 11px; font-weight: 600;
+      letter-spacing: .19em; text-transform: uppercase; color: var(--accent-deep); margin: 0 0 22px;
+    }
+    .eyebrow::before { content: ""; width: 34px; height: 1.5px; background: var(--accent); }
+    h1 {
+      font-size: clamp(42px, 6.4vw, 78px); font-weight: 800; line-height: 1.02;
+      letter-spacing: -.038em; margin: 0 0 24px; max-width: 16ch; text-wrap: balance;
+    }
+    h1 em { font-style: normal; color: var(--accent); position: relative; }
+    h1 em::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: .06em; height: .09em;
+      background: var(--accent); opacity: .2; border-radius: 2px;
+    }
+    .lede { font-size: clamp(17px, 1.5vw, 20px); line-height: 1.62; color: var(--ink-2); max-width: 62ch; margin: 0 0 28px; }
+    .lede b { color: var(--ink); font-weight: 700; }
+    .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .hero-note { margin: 18px 0 0; color: var(--ink-mute); font-size: 14px; }
+
+    section { padding: 72px 0; }
+    .sec-head { max-width: 720px; margin-bottom: 32px; }
+    h2 { font-size: clamp(30px, 4vw, 50px); font-weight: 800; letter-spacing: -.034em; line-height: 1.05; margin: 0 0 14px; text-wrap: balance; }
+    h2 em { font-style: normal; color: var(--accent); }
+    .sec-lede { margin: 0; color: var(--ink-2); font-size: 17px; }
+
+    .grid-3, .grid-4 { display: grid; gap: 18px; }
+    .grid-3 { grid-template-columns: repeat(3, 1fr); }
+    .grid-4 { grid-template-columns: repeat(4, 1fr); }
+    .card {
+      background: var(--paper-solid);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 26px 24px 24px;
+      transition: transform .35s var(--ease-out), border-color .35s var(--ease), box-shadow .35s var(--ease);
+    }
+    .card:hover { transform: translateY(-4px); border-color: var(--accent-line); box-shadow: 0 18px 40px -28px rgba(13, 26, 31, .45); }
+    .role { font-family: var(--mono); font-size: 10.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--accent-deep); margin: 0 0 12px; }
+    h3 { font-size: 22px; font-weight: 800; letter-spacing: -.026em; margin: 0 0 10px; line-height: 1.15; }
+    .card p { margin: 0 0 14px; color: var(--ink-mute); font-size: 15px; line-height: 1.6; }
+    .card ul { margin: 0 0 16px; padding: 0 0 0 18px; color: var(--ink-2); font-size: 14.5px; }
+    .card li + li { margin-top: 6px; }
+    .tags { display: flex; flex-wrap: wrap; gap: 7px; }
+    .tags span {
+      font-family: var(--mono); font-size: 10.5px; letter-spacing: .04em; color: var(--ink-2);
+      border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; background: var(--paper);
+    }
+    pre {
+      margin: 0 0 16px; padding: 14px 16px; border-radius: 14px; overflow-x: auto;
+      background: color-mix(in srgb, var(--sky-1) 70%, var(--paper-solid));
+      border: 1px solid var(--line); color: var(--ink);
+      font-family: var(--mono); font-size: 12.5px; line-height: 1.55;
+    }
+    .status {
+      display: inline-flex; align-items: center; gap: 8px; margin-bottom: 14px;
+      font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2);
+    }
+    .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: inline-block; }
+
+    .panel {
+      display: grid; grid-template-columns: 1.1fr .9fr; gap: 28px; align-items: start;
+      background: var(--paper); border: 1px solid var(--line); border-radius: 26px; padding: 32px;
+      backdrop-filter: blur(10px);
+    }
+    .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+    .steps li { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start; }
+    .steps .n {
+      width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+      font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--accent-deep);
+      background: var(--accent-soft); border: 1px solid var(--accent-line);
+    }
+    .steps strong { display: block; letter-spacing: -.02em; }
+    .steps span { color: var(--ink-mute); font-size: 14.5px; }
+
+    .band {
+      border-radius: 26px; padding: 36px; color: #fff;
+      background: linear-gradient(135deg, #0d1a1f 0%, #123243 55%, #1d4e68 100%);
+      display: flex; justify-content: space-between; gap: 24px; align-items: center; flex-wrap: wrap;
+    }
+    .band h2 { color: #fff; margin-bottom: 8px; }
+    .band p { margin: 0; color: #d5e7ee; max-width: 58ch; }
+    .band .btn-ghost { color: #fff; border-color: rgba(255, 255, 255, .28); }
+    .band .btn-ghost:hover { color: #fff; border-color: #fff; }
+
+    footer { padding: 48px 0 56px; border-top: 1px solid var(--line); margin-top: 20px; }
+    .foot { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+    .foot p { margin: 8px 0 0; color: var(--ink-mute); max-width: 46ch; }
+    .foot nav { display: flex; gap: 18px; flex-wrap: wrap; align-items: start; }
+    .foot nav a { color: var(--ink-2); text-decoration: none; font-weight: 600; font-size: 14px; }
+    .foot nav a:hover { color: var(--accent); }
+    .fine { margin-top: 28px; color: var(--ink-mute); font-size: 13px; }
+
+    @media (max-width: 960px) {
+      .grid-3, .grid-4, .panel { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+      .hero { padding-top: 48px; }
+    }
+    @media (max-width: 640px) {
+      .wrap { padding: 0 18px; }
+      .nav-right .btn-ghost { display: none; }
+      .cta .btn { flex: 1 1 100%; }
+      section { padding: 52px 0; }
+      .panel, .band { padding: 22px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="brand" href="#main"><span class="dot" aria-hidden="true"></span>Milestr</a>
+      <nav class="nav-links" aria-label="Page">
+        <a href="#initiative">Initiative</a>
+        <a href="#versions">Three ways to use it</a>
+        <a href="#how">How it works</a>
+      </nav>
+      <div class="nav-right">
+        <a class="btn btn-ghost" id="demo-link" href="https://github.com/Dr-Agentic/milestr#live-demo">Live demo <span class="arw" aria-hidden="true">&rarr;</span></a>
+        <a class="btn btn-primary" href="/auth/google">Sign in with Google <span class="arw" aria-hidden="true">&rarr;</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap">
+        <p class="eyebrow">Milestone tracking for agent work</p>
+        <h1 id="hero-title">One record of progress for <em>agents and people</em>.</h1>
+        <p class="lede">Milestr is the initiative to give AI coding agents and the humans working with them a shared way to track <b>goals, milestones, KPIs, and activity</b>. Agents update the work as they go. People read the same progress in a dashboard, instead of reconstructing it from chat logs and commits.</p>
+        <div class="cta">
+          <a class="btn btn-primary" href="/auth/google">Sign in with Google <span class="arw" aria-hidden="true">&rarr;</span></a>
+          <a class="btn btn-ghost" id="demo-link-hero" href="https://github.com/Dr-Agentic/milestr#live-demo">Live interactive demo <span class="arw" aria-hidden="true">&rarr;</span></a>
+          <a class="btn btn-ghost" href="https://github.com/Dr-Agentic/milestr">GitHub</a>
+          <a class="btn btn-ghost" href="https://www.npmjs.com/package/milestr">npm</a>
+        </div>
+        <p class="hero-note">Google sign-in is limited to approved accounts on this environment.</p>
+      </div>
+    </section>
+
+    <section id="initiative" aria-labelledby="initiative-title">
+      <div class="wrap">
+        <div class="sec-head">
+          <p class="eyebrow">The initiative</p>
+          <h2 id="initiative-title">Progress that stays <em>reviewable</em>.</h2>
+          <p class="sec-lede">Milestr started as a local, command-line dashboard for agent workflows. It is growing into a hosted service so several agents and people can work from the same milestones, without giving up the local CLI.</p>
+        </div>
+        <div class="grid-4">
+          <article class="card">
+            <p class="role">Structure</p>
+            <h3>Goals and milestones</h3>
+            <p>Track goals, milestones, initiatives, and tasks. Child progress rolls up to the parent item, so a milestone reflects the work underneath it.</p>
+          </article>
+          <article class="card">
+            <p class="role">Measures</p>
+            <h3>KPIs</h3>
+            <p>Record KPI values, trends, and data sources next to the work they describe, and review them in the dashboard.</p>
+          </article>
+          <article class="card">
+            <p class="role">History</p>
+            <h3>Activity</h3>
+            <p>Log activity with timestamps and agent attribution, so work stays reviewable across sessions and between agents.</p>
+          </article>
+          <article class="card">
+            <p class="role">Views</p>
+            <h3>Five dashboard views</h3>
+            <p>See the same project as KPIs, Timeline, Tree, Kanban, and List. The local dashboard is an HTML file you can open or publish.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="versions" aria-labelledby="versions-title">
+      <div class="wrap">
+        <div class="sec-head">
+          <p class="eyebrow">Three versions</p>
+          <h2 id="versions-title">Local CLI, hosted MCP, and the <em>Cloud web app</em>.</h2>
+          <p class="sec-lede">The same milestone model, used three ways: on one machine from the command line, over MCP for concurrent agents, and in a browser workspace for accounts and sharing.</p>
+        </div>
+        <div class="grid-3">
+          <article class="card" id="local-cli">
+            <p class="status"><i aria-hidden="true"></i>Existing · local</p>
+            <h3>Local CLI</h3>
+            <p>The command-line version already published on npm. It keeps a local JSON store and generates an interactive HTML dashboard with five views.</p>
+            <pre><code>npx milestr
+milestr install-skill</code></pre>
+            <ul>
+              <li>Local <code>data.json</code> store, with backups and restore</li>
+              <li>Agent skill installation with <code>milestr install-skill</code></li>
+              <li>Optional publishing of the dashboard to Cloudflare Pages</li>
+              <li>Fits solo workflows with Claude Code, Cursor, Codex, or Grok Bot</li>
+            </ul>
+            <div class="tags"><span>npx milestr</span><span>local JSON</span><span>HTML dashboard</span></div>
+          </article>
+
+          <article class="card" id="hosted-mcp">
+            <p class="status"><i aria-hidden="true"></i>Remote protocol</p>
+            <h3>Hosted MCP server</h3>
+            <p>A cloud MCP endpoint on AWS so multiple AI clients can read and write the same dashboards. Clients call <code>POST /mcp</code> with OAuth 2.1 and PKCE, or use the stdio bridge.</p>
+            <pre><code>POST /mcp
+milestr mcp --remote</code></pre>
+            <ul>
+              <li>Streamable HTTP MCP at <code>/mcp</code></li>
+              <li>OAuth discovery, including the <code>WWW-Authenticate</code> challenge on unauthenticated requests</li>
+              <li>Stdio bridge for clients that launch a local MCP process</li>
+              <li>Built for concurrent multi-agent reads and writes</li>
+            </ul>
+            <div class="tags"><span>MCP</span><span>OAuth 2.1 + PKCE</span><span>stdio bridge</span></div>
+          </article>
+
+          <article class="card" id="cloud-app">
+            <p class="status"><i aria-hidden="true"></i>App-based</p>
+            <h3>Milestr Cloud web app</h3>
+            <p>The hosted browser workspace and account portal. Sign in with Google, manage dashboards, and share progress without installing the CLI.</p>
+            <ul>
+              <li>Google Sign-In and account management</li>
+              <li>Shared team dashboards and invitations</li>
+              <li>Read-only public progress links</li>
+              <li>Automated versioned backups</li>
+            </ul>
+            <div class="tags"><span>Google Sign-In</span><span>sharing</span><span>backups</span></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <div class="panel">
+          <div>
+            <p class="eyebrow">How the pieces fit</p>
+            <h2 id="how-title">Start local. Connect agents. <em>Share the view.</em></h2>
+            <p class="sec-lede">The CLI remains the local tool. The hosted MCP server is how remote agents talk to shared dashboards. The web app is where people sign in, invite collaborators, and open progress links.</p>
+          </div>
+          <ol class="steps">
+            <li><span class="n">1</span><div><strong>Local CLI</strong><span>An agent or a person updates milestones from the terminal and regenerates the dashboard.</span></div></li>
+            <li><span class="n">2</span><div><strong>Hosted MCP</strong><span>Remote clients authenticate and call the same operations through <code>POST /mcp</code>.</span></div></li>
+            <li><span class="n">3</span><div><strong>Cloud web app</strong><span>People sign in with Google, review dashboards, and share read-only progress links.</span></div></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="cta-title">
+      <div class="wrap">
+        <div class="band">
+          <div>
+            <h2 id="cta-title">Open Milestr</h2>
+            <p>Sign in to the hosted workspace, inspect the source, or install the local CLI from npm.</p>
+          </div>
+          <div class="cta">
+            <a class="btn btn-primary" href="/auth/google">Sign in with Google <span class="arw" aria-hidden="true">&rarr;</span></a>
+            <a class="btn btn-ghost" href="https://github.com/Dr-Agentic/milestr">GitHub <span class="arw" aria-hidden="true">&rarr;</span></a>
+            <a class="btn btn-ghost" href="https://www.npmjs.com/package/milestr">npm <span class="arw" aria-hidden="true">&rarr;</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <div class="foot">
+        <div>
+          <a class="brand" href="#main"><span class="dot" aria-hidden="true"></span>Milestr</a>
+          <p>Milestone, goal, KPI, and activity tracking for AI coding agents and the people working with them.</p>
+        </div>
+        <nav aria-label="Footer">
+          <a href="/auth/google">Sign in with Google</a>
+          <a id="demo-link-footer" href="https://github.com/Dr-Agentic/milestr#live-demo">Live demo</a>
+          <a href="https://github.com/Dr-Agentic/milestr">GitHub</a>
+          <a href="https://www.npmjs.com/package/milestr">npm</a>
+        </nav>
+      </div>
+      <p class="fine">Open source under the MIT license. A project from Specialized.</p>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var host = window.location.hostname;
+      var demo = "https://github.com/Dr-Agentic/milestr#live-demo";
+      if (host.indexOf("staging.app.") === 0) demo = "https://staging.demo.milestr.specialized.live";
+      else if (host.indexOf("app.") === 0) demo = "https://demo.milestr.specialized.live";
+      ["demo-link", "demo-link-hero", "demo-link-footer"].forEach(function (id) {
+        var link = document.getElementById(id);
+        if (link) link.setAttribute("href", demo);
+      });
+    })();
+  </script>
+</body>
+</html>

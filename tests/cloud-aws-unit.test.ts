@@ -354,3 +354,34 @@ describe('dev.ts entrypoint', () => {
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 });
+
+describe('hosted MCP 401 challenge', () => {
+  const savedEnv = { ...process.env };
+  afterEach(() => {
+    process.env = { ...savedEnv };
+  });
+
+  it('adds WWW-Authenticate resource metadata on unauthenticated Lambda /mcp responses', async () => {
+    process.env.MILESTR_APP_ORIGIN = 'https://app.example.test';
+    vi.resetModules();
+    const mod = await import('../src/cloud/lambda');
+    const missing: any = await mod.mcp({ rawPath: '/mcp', requestContext: { http: { method: 'POST' } }, body: '{}' }, {});
+    expect(missing.statusCode).toBe(401);
+    expect(missing.headers['www-authenticate']).toBe(
+      'Bearer resource_metadata="https://app.example.test/.well-known/oauth-protected-resource"'
+    );
+
+    const invalid: any = await mod.mcp({
+      rawPath: '/mcp',
+      requestContext: { http: { method: 'POST' } },
+      headers: { authorization: 'Bearer' },
+      body: '{}'
+    }, {});
+    expect(invalid.statusCode).toBe(401);
+    expect(invalid.headers['www-authenticate']).toContain('resource_metadata="https://app.example.test/.well-known/oauth-protected-resource"');
+
+    const other: any = await mod.mcp({ rawPath: '/not-mcp', requestContext: { http: { method: 'GET' } } }, {});
+    expect(other.statusCode).toBe(404);
+    expect(other.headers['www-authenticate']).toBeUndefined();
+  });
+});

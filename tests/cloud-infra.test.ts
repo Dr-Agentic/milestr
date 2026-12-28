@@ -201,6 +201,121 @@ describe('AWS infrastructure synthesis', () => {
   }, 60000);
 });
 
+  it('stores API origin domains with CloudFormation Split and Select instead of a token replace', () => {
+    const assets = makeAssets('assets-api-domain');
+    const app = new App({ outdir: path.join(temp, 'cdk.out-api-domain') });
+    buildInfrastructure(app, { environment: 'staging', assetDirectory: assets });
+    const assembly = app.synth();
+    const domains: any[] = [];
+    for (const stack of assembly.stacks) {
+      for (const resource of Object.values((stack.template.Resources ?? {}) as Record<string, any>)) {
+        if (resource.Type === 'AWS::SSM::Parameter' && String(resource.Properties.Name).endsWith('-api-domain')) {
+          domains.push(resource.Properties.Value);
+        }
+      }
+    }
+    expect(domains.length).toBeGreaterThanOrEqual(4);
+    for (const value of domains) {
+      expect(value['Fn::Select']).toBeDefined();
+      expect(value['Fn::Select'][0]).toBe(1);
+      expect(value['Fn::Select'][1]['Fn::Split'][0]).toBe('://');
+      expect(JSON.stringify(value)).not.toContain('.replace');
+    }
+
+    const edge = assembly.getStackByName('milestr-staging-edge').template;
+    const appDistribution = Object.entries(edge.Resources as Record<string, any>)
+      .find(([id, resource]) => resource.Type === 'AWS::CloudFront::Distribution' && id.startsWith('AppDistribution'));
+    expect(appDistribution).toBeDefined();
+    expect(appDistribution![1].Properties.DistributionConfig.DefaultRootObject).toBe('index.html');
+    expect(appDistribution![1].Properties.DistributionConfig.Aliases).toBeUndefined();
+
+    const staticTemplate = assembly.getStackByName('milestr-staging-static').template;
+    const webOutput = Object.values(staticTemplate.Outputs as Record<string, any>)
+      .find((output) => String(output.Description ?? '').includes('web/index.html'));
+    expect(webOutput).toBeDefined();
+  }, 60000);
+
+  it('keeps default CloudFront domains unless custom domains and us-east-1 certificates are supplied', () => {
+    const assets = makeAssets('assets-domains');
+    const plain = new App({ outdir: path.join(temp, 'cdk.out-domains-plain') });
+    buildInfrastructure(plain, { environment: 'staging', assetDirectory: assets });
+    const plainAssembly = plain.synth();
+    const distributions = (assembly: ReturnType<App['synth']>) => assembly.stacks.flatMap((stack) =>
+      Object.entries((stack.template.Resources ?? {}) as Record<string, any>)
+        .filter(([, resource]) => resource.Type === 'AWS::CloudFront::Distribution')
+        .map(([id, resource]) => ({ id, config: resource.Properties.DistributionConfig }))
+    );
+    const plainDistributions = distributions(plainAssembly);
+    expect(plainDistributions).toHaveLength(3);
+    for (const distribution of plainDistributions) {
+      expect(distribution.config.Aliases).toBeUndefined();
+      expect(distribution.config.ViewerCertificate?.AcmCertificateArn).toBeUndefined();
+    }
+
+    const cert = (n: string) => 'arn:aws:acm:us-east-1:922156665693:certificate/11111111-1111-1111-1111-11111111111' + n;
+    const custom = new App({
+      outdir: path.join(temp, 'cdk.out-domains-custom'),
+      context: {
+        environment: 'staging',
+        appDomainName: 'staging.app.milestr.specialized.live',
+        appCertificateArn: cert('1'),
+        viewDomainName: 'staging.view.milestr.specialized.live',
+        viewCertificateArn: cert('2'),
+        demoDomainName: 'staging.demo.milestr.specialized.live',
+        demoCertificateArn: cert('3')
+      }
+    });
+    buildInfrastructure(custom, { environment: 'staging', assetDirectory: assets });
+    const customAssembly = custom.synth();
+    const byAlias = new Map(distributions(customAssembly).map((distribution) => [distribution.config.Aliases?.[0], distribution]));
+    expect([...byAlias.keys()].sort()).toEqual([
+      'staging.app.milestr.specialized.live',
+      'staging.demo.milestr.specialized.live',
+      'staging.view.milestr.specialized.live'
+    ]);
+    expect(byAlias.get('staging.app.milestr.specialized.live')!.config.ViewerCertificate.AcmCertificateArn).toBe(cert('1'));
+    expect(byAlias.get('staging.view.milestr.specialized.live')!.config.ViewerCertificate.AcmCertificateArn).toBe(cert('2'));
+    expect(byAlias.get('staging.demo.milestr.specialized.live')!.config.ViewerCertificate.AcmCertificateArn).toBe(cert('3'));
+    for (const distribution of byAlias.values()) {
+      expect(distribution.config.ViewerCertificate.SslSupportMethod).toBe('sni-only');
+    }
+
+    const authEnv = Object.values(customAssembly.getStackByName('milestr-staging-auth').template.Resources as Record<string, any>)
+      .filter((resource) => resource.Type === 'AWS::Lambda::Function')
+      .map((resource) => resource.Properties.Environment?.Variables?.MILESTR_APP_ORIGIN)
+      .filter(Boolean);
+    expect(authEnv).toContain('https://staging.app.milestr.specialized.live');
+
+    const client = Object.values(customAssembly.getStackByName('milestr-staging-auth').template.Resources as Record<string, any>)
+      .find((resource) => resource.Type === 'AWS::Cognito::UserPoolClient');
+    expect(client.Properties.CallbackURLs).toContain('https://staging.app.milestr.specialized.live/auth/google/callback');
+
+    const override = new App({ outdir: path.join(temp, 'cdk.out-domains-override') });
+    buildInfrastructure(override, {
+      environment: 'staging',
+      assetDirectory: assets,
+      appOrigin: 'https://app.example.test',
+      appDomainName: 'staging.app.milestr.specialized.live',
+      appCertificateArn: cert('1')
+    });
+    const overrideClient = Object.values(override.synth().getStackByName('milestr-staging-auth').template.Resources as Record<string, any>)
+      .find((resource) => resource.Type === 'AWS::Cognito::UserPoolClient');
+    expect(overrideClient.Properties.CallbackURLs).toContain('https://app.example.test/auth/google/callback');
+
+    expect(() => buildInfrastructure(new App({ outdir: path.join(temp, 'cdk.out-domains-partial') }), {
+      environment: 'staging',
+      assetDirectory: assets,
+      appDomainName: 'staging.app.milestr.specialized.live'
+    })).toThrow(/both a domain name and a us-east-1 ACM certificate ARN/);
+
+    expect(() => buildInfrastructure(new App({ outdir: path.join(temp, 'cdk.out-domains-region') }), {
+      environment: 'staging',
+      assetDirectory: assets,
+      demoDomainName: 'staging.demo.milestr.specialized.live',
+      demoCertificateArn: 'arn:aws:acm:us-west-2:922156665693:certificate/11111111-1111-1111-1111-111111111111'
+    })).toThrow(/us-east-1/);
+  }, 60000);
+
 describe('AWS storage adapters', () => {
   it('uses conditional transactions and conditional object writes', async () => {
     const sent: any[] = [];

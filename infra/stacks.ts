@@ -19,6 +19,7 @@ import * as destinations from 'aws-cdk-lib/aws-lambda-destinations';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as apigw from 'aws-cdk-lib/aws-apigatewayv2';
 import * as integrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as scheduler from 'aws-cdk-lib/aws-scheduler';
 
@@ -29,9 +30,49 @@ export interface InfraOptions {
   allowedEmails?: string[];
   googleClientId?: string;
   googleSecretArn?: string;
+  /** Optional custom domains. Each domain needs a matching us-east-1 ACM certificate ARN. */
+  appDomainName?: string;
+  appCertificateArn?: string;
+  viewDomainName?: string;
+  viewCertificateArn?: string;
+  demoDomainName?: string;
+  demoCertificateArn?: string;
 }
 
 type Service = 'auth' | 'dashboards' | 'mcp' | 'rendering';
+
+function contextString(app: App, key: string): string | undefined {
+  const value = app.node.tryGetContext(key);
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+}
+
+/**
+ * Optional CloudFront custom domain. Returns no alias unless both the domain and its
+ * us-east-1 ACM certificate ARN are supplied, so default *.cloudfront.net URLs stay unchanged.
+ */
+function customDomain(
+  stack: Stack,
+  id: string,
+  domainName: string | undefined,
+  certificateArn: string | undefined
+): Pick<cloudfront.DistributionProps, 'domainNames' | 'certificate' | 'minimumProtocolVersion'> {
+  if (!domainName && !certificateArn) return {};
+  if (!domainName || !certificateArn) {
+    throw new Error(id + ' custom domain requires both a domain name and a us-east-1 ACM certificate ARN');
+  }
+  if (!/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(domainName)) {
+    throw new Error('Invalid domain name for ' + id + ': ' + domainName);
+  }
+  if (!/^arn:aws[a-z-]*:acm:us-east-1:\d{12}:certificate\/[A-Za-z0-9-]+$/.test(certificateArn)) {
+    throw new Error(id + ' certificate must be an ACM certificate ARN in us-east-1');
+  }
+  return {
+    domainNames: [domainName],
+    certificate: acm.Certificate.fromCertificateArn(stack, id + 'Certificate', certificateArn),
+    minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021
+  };
+}
+
 
 export function buildInfrastructure(app: App, options: InfraOptions): Record<string, Stack> {
   const env = options.environment;
@@ -155,7 +196,8 @@ export function buildInfrastructure(app: App, options: InfraOptions): Record<str
         status: '$context.status', responseLength: '$context.responseLength'
       })
     };
-    parameter(stack, name + '-api-domain', apigw.HttpApi ? httpApi.apiEndpoint.replace(/^https:\/\//, '') : '');
+    // apiEndpoint is an unresolved token at synth time, so strip the scheme with CloudFormation intrinsics.
+    parameter(stack, name + '-api-domain', Fn.select(1, Fn.split('://', httpApi.apiEndpoint)));
     return httpApi;
   }
 
@@ -200,7 +242,16 @@ export function buildInfrastructure(app: App, options: InfraOptions): Record<str
     });
   }
 
-  const appOrigin = options.appOrigin ?? 'https://app.example.invalid';
+  const appDomainName = options.appDomainName ?? contextString(app, 'appDomainName');
+  const appCertificateArn = options.appCertificateArn ?? contextString(app, 'appCertificateArn');
+  const viewDomainName = options.viewDomainName ?? contextString(app, 'viewDomainName');
+  const viewCertificateArn = options.viewCertificateArn ?? contextString(app, 'viewCertificateArn');
+  const demoDomainName = options.demoDomainName ?? contextString(app, 'demoDomainName');
+  const demoCertificateArn = options.demoCertificateArn ?? contextString(app, 'demoCertificateArn');
+  // An explicit appOrigin wins. Otherwise a configured app domain becomes the public origin
+  // used by Cognito callbacks, OAuth metadata, and the Lambda MILESTR_APP_ORIGIN setting.
+  const appOrigin = options.appOrigin ?? contextString(app, 'appOrigin')
+    ?? (appDomainName ? 'https://' + appDomainName : 'https://app.example.invalid');
   const client = new cognito.UserPoolClient(authStack, 'WebClient', {
     userPool,
     generateSecret: false,
@@ -406,6 +457,7 @@ export function buildInfrastructure(app: App, options: InfraOptions): Record<str
       cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED
     },
     defaultRootObject: 'index.html',
+    ...customDomain(edge, 'App', appDomainName, appCertificateArn),
     additionalBehaviors: {
       '/auth/*': dynamic('auth', authApi),
       '/oauth/*': dynamic('auth', authApi),
@@ -421,7 +473,8 @@ export function buildInfrastructure(app: App, options: InfraOptions): Record<str
     }
   });
   const viewDistribution = new cloudfront.Distribution(edge, 'ViewDistribution', {
-    defaultBehavior: dynamic('rendering', renderApi)
+    defaultBehavior: dynamic('rendering', renderApi),
+    ...customDomain(edge, 'View', viewDomainName, viewCertificateArn)
   });
 
   // Imported buckets do not receive bucket policies automatically; create the edge
@@ -460,6 +513,7 @@ export function buildInfrastructure(app: App, options: InfraOptions): Record<str
   });
   const demoDistribution = new cloudfront.Distribution(demo, 'DemoDistribution', {
     defaultRootObject: 'index.html',
+    ...customDomain(demo, 'Demo', demoDomainName, demoCertificateArn),
     defaultBehavior: {
       origin: origins.S3BucketOrigin.withOriginAccessControl(demoBucket),
       viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -567,6 +621,13 @@ export function buildInfrastructure(app: App, options: InfraOptions): Record<str
   new CfnOutput(edge, 'AppUrl', { value: 'https://' + appDistribution.distributionDomainName });
   new CfnOutput(edge, 'ViewUrl', { value: 'https://' + viewDistribution.distributionDomainName });
   new CfnOutput(demo, 'DemoUrl', { value: 'https://' + demoDistribution.distributionDomainName });
+  if (appDomainName) new CfnOutput(edge, 'AppCustomDomain', { value: 'https://' + appDomainName });
+  if (viewDomainName) new CfnOutput(edge, 'ViewCustomDomain', { value: 'https://' + viewDomainName });
+  if (demoDomainName) new CfnOutput(demo, 'DemoCustomDomain', { value: 'https://' + demoDomainName });
+  new CfnOutput(staticStack, 'WebBucketName', {
+    value: web.bucketName,
+    description: 'Upload web/index.html to this bucket as index.html so AppDistribution GET / returns 200'
+  });
 
   if (!fs.existsSync(options.assetDirectory)) throw new Error('Missing Lambda asset directory: ' + path.resolve(options.assetDirectory));
   return stacks;

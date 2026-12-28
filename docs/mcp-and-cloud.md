@@ -105,3 +105,26 @@ This synthesizes AWS CDK templates into `cdk.out/` without deploying them, inclu
 
 Pass CDK context values `environment`, `appOrigin`, `googleClientId`, and
 `allowedEmails` for a real environment. Deployment requires separate approval.
+
+## Landing page and custom domains
+
+The public app origin serves the static landing page in [`web/index.html`](../web/index.html).
+Upload that file to the `Web` bucket in the `milestr-<environment>-static` stack, using the
+object key `index.html`. `AppDistribution` already sets `defaultRootObject` to `index.html`,
+so `GET /` returns the landing page with status 200 after the upload. An empty bucket returns 403.
+The bucket name is the `WebBucketName` output of the static stack.
+
+Custom domains are optional. Pass each CloudFront alias together with a `us-east-1` ACM certificate ARN:
+
+```sh
+npx cdk synth --app 'npx tsx infra/app.ts' -c environment=staging \
+  -c appDomainName=staging.app.milestr.specialized.live \
+  -c appCertificateArn=arn:aws:acm:us-east-1:ACCOUNT:certificate/CERT-ID \
+  -c viewDomainName=staging.view.milestr.specialized.live \
+  -c viewCertificateArn=arn:aws:acm:us-east-1:ACCOUNT:certificate/CERT-ID \
+  -c demoDomainName=staging.demo.milestr.specialized.live \
+  -c demoCertificateArn=arn:aws:acm:us-east-1:ACCOUNT:certificate/CERT-ID
+```
+
+When `appDomainName` is set and `appOrigin` is not, the app origin defaults to `https://<appDomainName>`.
+An explicit `appOrigin` keeps precedence. Without these context values, the distributions keep their default `*.cloudfront.net` domains.
