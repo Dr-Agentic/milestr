@@ -158,7 +158,7 @@ export function buildInfrastructure(app: App, options: InfraOptions): Record<str
     logGroup.grantWrite(role);
     const fn = new lambda.Function(stack, name, {
       functionName: prefix + '-' + name,
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'lambda.' + handler,
       code: lambda.Code.fromAsset(options.assetDirectory),
       role,
