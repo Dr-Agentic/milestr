@@ -392,3 +392,29 @@ milestr --agent <your-agent-name> update-skill   --target <skills-dir> [--skill-
 - Public repo: https://github.com/Dr-Agentic/milestr
 - Engine README (for humans): `README.md` in the engine repo.
 - Detailed developer / contributor notes: `docs/developer-guide.md` in the engine repo.
+
+## MCP server
+
+Start the local MCP server over stdio with `milestr --agent <name> --data <dir> mcp`.
+The directory is selected by `--data`, then `MILESTR_DATA`, then the working directory.
+Configure the MCP client to launch this command. Local mode binds to one dashboard,
+whose MCP identifier is `local`; `dashboardId` can be omitted locally and is required
+by the hosted server.
+
+Read tools: `milestr_list_dashboards`, `milestr_get_dashboard`, `milestr_list_tasks`,
+`milestr_get_task`, `milestr_list_kpis`, `milestr_get_metrics`, `milestr_list_backups`,
+and the hosted-only `milestr_list_activity`.
+
+Write tools: `milestr_create_dashboard`, `milestr_create_task`,
+`milestr_set_task_status`, `milestr_set_task_progress`, `milestr_update_task`,
+`milestr_add_task_log`, `milestr_delete_task`, `milestr_recalculate_progress`,
+`milestr_create_kpi`, `milestr_update_kpi`, `milestr_create_backup`, and
+`milestr_restore_backup`. Restoring requires `confirm: true`.
+Use `milestr_export_dashboard` to generate local HTML or get the private hosted URL.
+
+Read the current `revision` before changing a dashboard and pass it as
+`expectedRevision`. Hosted writes also require a unique `idempotencyKey`; reuse
+that key only when retrying the same request. On `REVISION_CONFLICT`, reread the
+dashboard before deciding what to change. Local MCP writes save locally and do
+not publish automatically. `milestr_publish_dashboard` is available only when
+the local server starts with `--allow-publish`, and requires `confirm: true`.

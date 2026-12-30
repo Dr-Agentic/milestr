@@ -85,6 +85,7 @@ function printHelp(): void {
     '  list-kpis                              List all KPIs',
     '',
     'Dashboard Actions:',
+    '  mcp [--allow-publish | --remote --server <url>]  Start local MCP or stdio bridge to hosted MCP',
     '  init [--id <id>] [--title <title>] [--icon <emoji>] [--minimal|--seed <path>] [--force]  Bootstrap a new data.json',
     '  init --data-file <path> [--seed <path>] [--force]                                Bootstrap at a specific path',
     '  backup                                 Create backup',
@@ -94,6 +95,12 @@ function printHelp(): void {
     '  export                                 Export HTML dashboard (KPIs/Timeline/Kanban/List views)',
     '  publish [--project <name>]            Publish the static dashboard to Cloudflare Pages',
   '                                         --project <name>: change the Cloudflare Pages project name (updates .milestr-cloudflare.json, creates the project if missing, warns if URL will change)',
+    '',
+    'Cloud Actions:',
+    '  login --server <url> [--no-browser|--token-stdin]  Sign in via browser OAuth (PKCE) or stdin token',
+    '  whoami | logout                        Show or revoke the current cloud credential',
+    '  cloud import [--dry-run]               Import the local dashboard into the cloud',
+    '  cloud pull | checkout <id> | detach    Refresh, check out, or detach a linked dashboard',
     '',
     'Skill Actions:',
     '  install-skill [--target <dir>] [--skill-name <name>] [--force]',
@@ -139,6 +146,50 @@ export async function run(argv: string[]): Promise<number> {
 
   const paths = resolvePaths();
 
+  if (action === 'mcp') {
+    for (const key of Object.keys(args)) {
+      if (!['_', 'agent', 'data', 'allow-publish', 'remote', 'server'].includes(key)) {
+        throw new CliError('Unknown mcp option: --' + key);
+      }
+    }
+    if (rest.length) throw new CliError('Unexpected mcp argument: ' + rest.join(' '));
+    if (args['allow-publish'] !== undefined && args['allow-publish'] !== true) {
+      throw new CliError('--allow-publish does not take a value');
+    }
+    if (args.remote !== undefined && args.remote !== true) {
+      throw new CliError('--remote does not take a value');
+    }
+    if (args.server !== undefined && typeof args.server !== 'string') {
+      throw new CliError('--server requires a URL');
+    }
+    if (args.remote === true) {
+      if (args['allow-publish'] === true) {
+        throw new CliError('--allow-publish cannot be used with --remote');
+      }
+      const bridge = require('./mcp/remote-bridge') as typeof import('./mcp/remote-bridge');
+      await bridge.startRemoteStdio(paths, typeof args.server === 'string' ? args.server : undefined);
+      return 0;
+    }
+    if (args.server !== undefined) {
+      throw new CliError('--server can only be used with --remote');
+    }
+    if (args.agent !== undefined && typeof args.agent !== 'string') {
+      throw new CliError('--agent requires a name');
+    }
+    const label = typeof args.agent === 'string' ? args.agent : (process.env.MILESTR_AGENT || 'mcp');
+    // Load the MCP SDK only when this command is used.
+    const mcp = require('./mcp/local') as typeof import('./mcp/local');
+    await mcp.startStdio(paths, label, args['allow-publish'] === true);
+    return 0;
+  }
+
+  if (action === 'login' || action === 'logout' || action === 'whoami' || action === 'cloud') {
+    const cloud = require('./cloud-cli') as typeof import('./cloud-cli');
+    args._ = rest;
+    await cloud.runCloudCommand(paths, action, args);
+    return 0;
+  }
+
   if (!args.agent && !process.env.MILESTR_AGENT && action !== 'help' && action !== undefined) {
     throw new CliError('--agent is required (e.g., --agent planner, --agent builder, --agent operator). Set MILESTR_AGENT env var to set a default.');
   }
@@ -160,6 +211,13 @@ export async function run(argv: string[]): Promise<number> {
 
   try {
     await lock.acquire();
+    const fs = require('node:fs') as typeof import('node:fs');
+    if (fs.existsSync(path.join(paths.dashboardDir, '.milestr-cloud.json')) &&
+        action !== 'install-skill' && action !== 'update-skill') {
+      const linked = require('./cloud/linked-cli') as typeof import('./cloud/linked-cli');
+      await linked.runLinkedAction(paths, action, args);
+      return 0;
+    }
     await handler({ agent, paths }, args);
     return 0;
   } finally {
@@ -170,6 +228,10 @@ export async function run(argv: string[]): Promise<number> {
 async function main(): Promise<void> {
   try {
     const exitCode = await run(process.argv.slice(2));
+    if (parseArgs(process.argv.slice(2))._[0] === 'mcp') {
+      process.exitCode = exitCode;
+      return;
+    }
     process.exit(exitCode);
   } catch (error) {
     const message = error instanceof DashboardError ? error.message : (error as Error).message;

@@ -18,12 +18,16 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-skill.mjs",
     "dev": "tsx src/index.ts",
+    "demo:build": "node demo/generate.mjs",
+    "demo:check": "node demo/generate.mjs --check",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "check-skill-version": "bash scripts/check-skill-version.sh",
     "check-migrations": "node scripts/check-migrations.mjs",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "cloud:local": "tsx src/cloud/dev.ts",
+    "cloud:synth": "tsx infra/app.ts"
   },
   "repository": {
     "type": "git",
@@ -57,12 +61,19 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@aws-sdk/client-dynamodb": "3.1197.0",
+    "@aws-sdk/client-lambda": "3.1197.0",
+    "@aws-sdk/client-s3": "3.1197.0",
+    "@aws-sdk/lib-dynamodb": "3.1197.0",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^22.13.10",
     "@vitest/coverage-v8": "^3.2.4",
+    "aws-cdk-lib": "2.279.0",
+    "constructs": "10.8.1",
     "jsdom": "^29.1.1",
     "tsx": "^4.19.2",
     "typescript": "^5.8.2",

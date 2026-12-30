@@ -6,6 +6,10 @@
 ![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen)
 ![TypeScript](https://img.shields.io/badge/typescript-5.0-blue)
 
+**[Explore the interactive demo](demo/README.md)** — see goals, milestones, tasks, and KPIs in the Milestr dashboard using sample data, without installing Milestr. The demo is currently available locally; a public hosted link has not been added yet.
+
+[![Milestr demo dashboard showing sample project milestones and tasks in the Kanban view](demo/preview.png)](demo/README.md)
+
 ---
 
 ## What is Milestr?
@@ -155,6 +159,7 @@ The dashboard ships with five views:
 
 ## Docs
 
+- [Demo Dashboard](demo/README.md)
 - [User Guide](docs/user-guide.md)
 - [Developer Guide](docs/developer-guide.md)
 - [Agent Skill](skills/milestr-dashboard/SKILL.md)

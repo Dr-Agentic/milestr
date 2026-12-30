@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { ActionContext, DataPaths, DashboardData, KPI, Metrics, ParsedArgs, Task, TaskStatus, TaskType, TrendDirection } from '../types';
-import { VALID_STATUSES } from '../types';
+import type { ActionContext, DashboardData, ParsedArgs, Task, TrendDirection } from '../types';
 import { CliError, ConflictError } from '../errors';
 import { createBackup, listBackups, restoreBackup } from '../data/backup';
 import { log } from '../data/logger';
@@ -9,23 +8,10 @@ import { loadData, publishAfterLocalWrite, saveData, saveStaticSite, validateDat
 import { CURRENT_DATA_VERSION } from '../data/migrations';
 import { publishDashboard } from '../data/publish';
 import { actionInstallSkill, actionUpdateSkill } from './skill';
-import { addActivityLog, cascadeUpdate, getTaskOrThrow, recalculateProgress, updateParentStatus } from './utils';
+import { getTaskOrThrow } from './utils';
+import { applyMutation, createDashboardData, dashboardMetrics, ensureStatus, ensureType, filterTasks, resolveUpdateTarget } from './operations';
 
 export type ActionHandler = (ctx: ActionContext, args: ParsedArgs) => Promise<void>;
-
-function ensureType(type: string): TaskType {
-  if (type === 'goal' || type === 'milestone' || type === 'initiative' || type === 'task') {
-    return type;
-  }
-  throw new CliError('Invalid type: ' + type);
-}
-
-function ensureStatus(status: string): TaskStatus {
-  if (VALID_STATUSES.includes(status as TaskStatus)) {
-    return status as TaskStatus;
-  }
-  throw new CliError('Invalid status: ' + status + '. Valid: ' + VALID_STATUSES.join(', '));
-}
 
 function parseProgress(raw: string): number {
   const parsed = Number.parseInt(raw, 10);
@@ -55,43 +41,9 @@ export const actionCreate: ActionHandler = async (ctx, args) => {
   const due = typeof args.due === 'string' ? args.due : null;
   const icon = typeof args.icon === 'string' ? args.icon : '📋';
 
-  if (!id || !title) {
-    throw new CliError('create requires --id and --title');
-  }
-  if (data.tasks[id]) {
-    throw new ConflictError('Task already exists: ' + id);
-  }
-  if (parent && !data.tasks[parent]) {
-    throw new CliError('Parent task not found: ' + parent);
-  }
-
-  data.tasks[id] = {
-    id,
-    title,
-    subtitle: '',
-    type,
-    status: 'not_started',
-    progress: 0,
-    dueDate: due,
-    icon,
-    parent: parent ?? null,
-    children: [],
-    activityLog: [{
-      date: new Date().toISOString(),
-      agent: ctx.agent,
-      note: 'Task created'
-    }]
-  };
-
-  if (parent) {
-    const parentTask = getTaskOrThrow(data, parent);
-    if (!parentTask.children.includes(id)) {
-      parentTask.children.push(id);
-    }
-    cascadeUpdate(data, parent);
-  }
-
-  const result = await saveData(ctx.paths, data, ctx.agent, 'create task ' + id + ': ' + title);
+  if (!id || !title) throw new CliError('create requires --id and --title');
+  const changed = applyMutation(data, ctx.agent, { op: 'create_task', id, title, type, parent, due, icon });
+  const result = await saveData(ctx.paths, changed.data, ctx.agent, changed.changeNote);
   log('Created task: ' + id + ' (' + title + ')');
   logPublishedUrl(result.publishedUrl);
 };
@@ -99,62 +51,24 @@ export const actionCreate: ActionHandler = async (ctx, args) => {
 export const actionStatus: ActionHandler = async (ctx, args) => {
   const data = await loadData(ctx.paths);
   const [id, rawStatus, ...noteParts] = args._;
-
-  if (!id || !rawStatus) {
-    throw new CliError('status requires <id> <status> [note]');
-  }
-
+  if (!id || !rawStatus) throw new CliError('status requires <id> <status> [note]');
   const status = ensureStatus(rawStatus);
-  const task = getTaskOrThrow(data, id);
-  const oldStatus = task.status;
-  task.status = status;
-
-  if (status === 'done') {
-    task.progress = 100;
-  } else if (status === 'not_started') {
-    task.progress = 0;
-  }
-
   const note = noteParts.join(' ').trim();
-  if (note) {
-    addActivityLog(data, id, note, ctx.agent);
-  }
-  addActivityLog(data, id, 'Status: ' + oldStatus + ' → ' + status + (note ? ' (' + note + ')' : ''), ctx.agent);
-
-  updateParentStatus(data, id);
-  cascadeUpdate(data, id);
-
-  const result = await saveData(ctx.paths, data, ctx.agent, 'status ' + id + ': ' + oldStatus + ' → ' + status);
-  log('Updated ' + id + ': ' + oldStatus + ' → ' + status);
+  const changed = applyMutation(data, ctx.agent, { op: 'set_task_status', id, status, note });
+  const result = await saveData(ctx.paths, changed.data, ctx.agent, changed.changeNote);
+  log('Updated ' + id + ': ' + changed.oldValue + ' → ' + status);
   logPublishedUrl(result.publishedUrl);
 };
 
 export const actionProgress: ActionHandler = async (ctx, args) => {
   const data = await loadData(ctx.paths);
   const [id, rawProgress] = args._;
-
-  if (!id || rawProgress === undefined) {
-    throw new CliError('progress requires <id> <percentage>');
-  }
-
-  const task = getTaskOrThrow(data, id);
-  const oldProgress = task.progress;
+  if (!id || rawProgress === undefined) throw new CliError('progress requires <id> <percentage>');
+  getTaskOrThrow(data, id);
   const pct = parseProgress(rawProgress);
-  task.progress = pct;
-
-  if (pct === 100) {
-    task.status = 'done';
-  } else if (pct > 0) {
-    task.status = 'ongoing';
-  }
-
-  addActivityLog(data, id, 'Progress: ' + oldProgress + '% → ' + pct + '%', ctx.agent);
-
-  updateParentStatus(data, id);
-  cascadeUpdate(data, id);
-
-  const result = await saveData(ctx.paths, data, ctx.agent, 'progress ' + id + ': ' + oldProgress + '% → ' + pct + '%');
-  log('Updated ' + id + ': ' + oldProgress + '% → ' + pct + '%');
+  const changed = applyMutation(data, ctx.agent, { op: 'set_task_progress', id, progress: pct });
+  const result = await saveData(ctx.paths, changed.data, ctx.agent, changed.changeNote);
+  log('Updated ' + id + ': ' + changed.oldValue + '% → ' + pct + '%');
   logPublishedUrl(result.publishedUrl);
 };
 
@@ -162,88 +76,26 @@ export const actionTitle: ActionHandler = async (ctx, args) => {
   const data = await loadData(ctx.paths);
   const [id, ...titleParts] = args._;
   const title = titleParts.join(' ').trim();
-
-  if (!id || !title) {
-    throw new CliError('title requires <id> <new title>');
-  }
-
-  const task = getTaskOrThrow(data, id);
-  const oldTitle = task.title;
-  task.title = title;
-
-  if (id === 'ROOT') {
-    data.root.title = title;
-  }
-
-  addActivityLog(data, id, 'Title changed: "' + oldTitle + '" → "' + title + '"', ctx.agent);
-  const result = await saveData(ctx.paths, data, ctx.agent, 'title ' + id + ': "' + oldTitle + '" → "' + title + '"');
+  if (!id || !title) throw new CliError('title requires <id> <new title>');
+  const changed = applyMutation(data, ctx.agent, { op: 'set_task_title', id, title });
+  const result = await saveData(ctx.paths, changed.data, ctx.agent, changed.changeNote);
   log('Updated ' + id + ' title');
   logPublishedUrl(result.publishedUrl);
 };
-
-/**
- * Allowed fields for `update --field <name> --value <v>`.
- * Keeps the schema-strip invariant intact: unknown fields are still rejected.
- * Add a field here only if it appears in taskSchema / kpiSchema in src/data/schema.ts.
- */
-const ALLOWED_TASK_FIELDS = new Set([
-  'title', 'subtitle', 'icon', 'dueDate'
-]);
-
-const ALLOWED_KPI_FIELDS = new Set([
-  'title', 'unit', 'source', 'icon'
-]);
 
 export const actionUpdate: ActionHandler = async (ctx, args) => {
   const data = await loadData(ctx.paths);
   const [id] = args._;
   const field = typeof args.field === 'string' ? args.field : undefined;
   const value = typeof args.value === 'string' ? args.value : undefined;
-
-  if (!id || !field) {
-    throw new CliError('update requires <id> --field <name> [--value <v>]');
-  }
-
-  // Determine whether the id resolves to a task or a KPI. Tasks and KPIs share
-  // the id namespace, but only one of them will be present at a time.
-  const isTask = !!data.tasks[id];
-  const isKpi = !isTask && !!data.kpis && !!data.kpis[id];
-
-  if (!isTask && !isKpi) {
-    throw new CliError('update: ' + id + ' not found in tasks or kpis');
-  }
-
-  const allowlist = isTask ? ALLOWED_TASK_FIELDS : ALLOWED_KPI_FIELDS;
-  if (!allowlist.has(field)) {
-    const allowed = Array.from(allowlist).join(', ');
-    throw new CliError(
-      'update: field "' + field + '" not in allowlist for ' +
-      (isTask ? 'tasks' : 'kpis') + '. Allowed: ' + allowed +
-      '. For status / progress / title use the dedicated actions; this command is for optional fields only.'
-    );
-  }
-
-  const target: Record<string, unknown> = isTask ? data.tasks[id] as unknown as Record<string, unknown> : data.kpis![id] as unknown as Record<string, unknown>;
-  const oldValue = target[field];
-
+  if (!id || !field) throw new CliError('update requires <id> --field <name> [--value <v>]');
+  const { target } = resolveUpdateTarget(data, id, field);
   if (value === undefined) {
-    // No --value: report current value, do not mutate.
-    log(id + '.' + field + ' = ' + JSON.stringify(oldValue));
+    log(id + '.' + field + ' = ' + JSON.stringify(target[field]));
     return;
   }
-
-  // Coerce empty string to null for date fields (mirrors how dueDate is nullable in schema).
-  const newValue: unknown = (field === 'dueDate' && value === '') ? null : value;
-  target[field] = newValue;
-
-  if (isTask) {
-    addActivityLog(data, id, 'Field "' + field + '" updated: ' + JSON.stringify(oldValue) + ' → ' + JSON.stringify(newValue), ctx.agent);
-  }
-
-  const result = await saveData(
-    ctx.paths, data, ctx.agent,
-    'update ' + id + '.' + field + ': ' + JSON.stringify(oldValue) + ' → ' + JSON.stringify(newValue)
-  );
+  const changed = applyMutation(data, ctx.agent, { op: 'update_field', id, field, value });
+  const result = await saveData(ctx.paths, changed.data, ctx.agent, changed.changeNote);
   log('Updated ' + id + '.' + field);
   logPublishedUrl(result.publishedUrl);
 };
@@ -251,17 +103,9 @@ export const actionUpdate: ActionHandler = async (ctx, args) => {
 export const actionDue: ActionHandler = async (ctx, args) => {
   const data = await loadData(ctx.paths);
   const [id, due] = args._;
-
-  if (!id || !due) {
-    throw new CliError('due requires <id> <YYYY-MM-DD>');
-  }
-
-  const task = getTaskOrThrow(data, id);
-  const oldDue = task.dueDate;
-  task.dueDate = due;
-
-  addActivityLog(data, id, 'Due date: ' + (oldDue ?? 'none') + ' → ' + due, ctx.agent);
-  const result = await saveData(ctx.paths, data, ctx.agent, 'due ' + id + ': ' + (oldDue ?? 'none') + ' → ' + due);
+  if (!id || !due) throw new CliError('due requires <id> <YYYY-MM-DD>');
+  const changed = applyMutation(data, ctx.agent, { op: 'set_task_due', id, due });
+  const result = await saveData(ctx.paths, changed.data, ctx.agent, changed.changeNote);
   log('Updated ' + id + ' due date: ' + due);
   logPublishedUrl(result.publishedUrl);
 };
@@ -270,18 +114,9 @@ export const actionLog: ActionHandler = async (ctx, args) => {
   const data = await loadData(ctx.paths);
   const [id, ...noteParts] = args._;
   const note = noteParts.join(' ').trim();
-
-  if (!id || !note) {
-    throw new CliError('log requires <id> "<message>"');
-  }
-
-  const task = getTaskOrThrow(data, id);
-  if (!task.activityLog) {
-    task.activityLog = [];
-  }
-  addActivityLog(data, id, note, ctx.agent);
-
-  const result = await saveData(ctx.paths, data, ctx.agent, 'log ' + id);
+  if (!id || !note) throw new CliError('log requires <id> "<message>"');
+  const changed = applyMutation(data, ctx.agent, { op: 'add_task_log', id, note });
+  const result = await saveData(ctx.paths, changed.data, ctx.agent, changed.changeNote);
   log('Logged action on ' + id);
   logPublishedUrl(result.publishedUrl);
 };
@@ -289,30 +124,9 @@ export const actionLog: ActionHandler = async (ctx, args) => {
 export const actionDelete: ActionHandler = async (ctx, args) => {
   const data = await loadData(ctx.paths);
   const [id] = args._;
-
-  if (!id) {
-    throw new CliError('delete requires <id>');
-  }
-  if (id === 'ROOT') {
-    throw new CliError('Cannot delete ROOT');
-  }
-
-  const task = getTaskOrThrow(data, id);
-  if (task.children.length > 0) {
-    throw new CliError('Cannot delete ' + id + ': has children. Delete children first.');
-  }
-
-  const parentId = task.parent;
-  if (parentId && data.tasks[parentId]) {
-    data.tasks[parentId].children = data.tasks[parentId].children.filter((childId) => childId !== id);
-  }
-
-  delete data.tasks[id];
-  if (parentId) {
-    cascadeUpdate(data, parentId);
-  }
-
-  const result = await saveData(ctx.paths, data, ctx.agent, 'delete task ' + id);
+  if (!id) throw new CliError('delete requires <id>');
+  const changed = applyMutation(data, ctx.agent, { op: 'delete_task', id });
+  const result = await saveData(ctx.paths, changed.data, ctx.agent, changed.changeNote);
   log('Deleted task: ' + id);
   logPublishedUrl(result.publishedUrl);
 };
@@ -320,15 +134,9 @@ export const actionDelete: ActionHandler = async (ctx, args) => {
 export const actionRecalc: ActionHandler = async (ctx, args) => {
   const data = await loadData(ctx.paths);
   const [id] = args._;
-
-  if (!id) {
-    throw new CliError('recalc requires <id>');
-  }
-
-  recalculateProgress(data, id);
-  cascadeUpdate(data, id);
-
-  const result = await saveData(ctx.paths, data, ctx.agent, 'recalc ' + id);
+  if (!id) throw new CliError('recalc requires <id>');
+  const changed = applyMutation(data, ctx.agent, { op: 'recalculate_progress', id });
+  const result = await saveData(ctx.paths, changed.data, ctx.agent, changed.changeNote);
   log('Recalculated ' + id);
   logPublishedUrl(result.publishedUrl);
 };
@@ -361,16 +169,7 @@ export const actionList: ActionHandler = async (ctx, args) => {
   const status = typeof args.status === 'string' ? args.status : undefined;
   const parent = typeof args.parent === 'string' ? args.parent : undefined;
 
-  let tasks = Object.values(data.tasks);
-  if (type) {
-    tasks = tasks.filter((task) => task.type === type);
-  }
-  if (status) {
-    tasks = tasks.filter((task) => task.status === status);
-  }
-  if (parent) {
-    tasks = tasks.filter((task) => task.parent === parent);
-  }
+  const tasks = filterTasks(data, { type, status, parent });
 
   if (isJsonMode(args)) {
     const json = tasks.map((task) => ({
@@ -437,24 +236,7 @@ export const actionListBackups: ActionHandler = async (ctx) => {
 
 export const actionMetrics: ActionHandler = async (ctx, args) => {
   const data = await loadData(ctx.paths);
-  const metrics: Metrics = {
-    total: Object.keys(data.tasks).length,
-    byStatus: {},
-    byType: {},
-    completed: 0
-  };
-
-  for (const task of Object.values(data.tasks)) {
-    metrics.byStatus[task.status] = (metrics.byStatus[task.status] ?? 0) + 1;
-    metrics.byType[task.type] = (metrics.byType[task.type] ?? 0) + 1;
-    if (task.status === 'done') {
-      metrics.completed += 1;
-    }
-  }
-
-  if (data.kpis) {
-    metrics.kpis = Object.keys(data.kpis).length;
-  }
+  const metrics = dashboardMetrics(data);
 
   if (isJsonMode(args)) {
     console.log(JSON.stringify(metrics, null, 2));
@@ -511,28 +293,8 @@ export const actionCreateKpi: ActionHandler = async (ctx, args) => {
     throw new CliError('create-kpi requires --id and --title');
   }
 
-  if (!data.kpis) {
-    data.kpis = {};
-  }
-  if (data.kpis[id]) {
-    throw new ConflictError('KPI already exists: ' + id);
-  }
-
-  const kpi: KPI = {
-    id,
-    title,
-    value,
-    icon,
-    lastUpdated: new Date().toISOString()
-  };
-
-  if (unit !== undefined) kpi.unit = unit;
-  if (trend !== undefined) kpi.trend = trend;
-  if (source !== undefined) kpi.source = source;
-
-  data.kpis[id] = kpi;
-
-  const result = await saveData(ctx.paths, data, ctx.agent, 'create KPI ' + id + ': ' + title + ' = ' + value + (unit ? ' ' + unit : ''));
+  const changed = applyMutation(data, ctx.agent, { op: 'create_kpi', id, title, value, unit, trend, source, icon });
+  const result = await saveData(ctx.paths, changed.data, ctx.agent, changed.changeNote);
   log('Created KPI: ' + id + ' (' + title + ')');
   logPublishedUrl(result.publishedUrl);
 };
@@ -551,22 +313,10 @@ export const actionUpdateKpi: ActionHandler = async (ctx, args) => {
     throw new CliError('update-kpi requires --id');
   }
 
-  if (!data.kpis || !data.kpis[id]) {
-    throw new CliError('KPI not found: ' + id);
-  }
-
-  const kpi = data.kpis[id];
-  const oldValue = kpi.value;
-
-  if (value !== undefined) kpi.value = value;
-  if (unit !== undefined) kpi.unit = unit;
-  if (trend !== undefined) kpi.trend = trend;
-  if (source !== undefined) kpi.source = source;
-  if (icon !== undefined) kpi.icon = icon;
-  kpi.lastUpdated = new Date().toISOString();
-
-  const result = await saveData(ctx.paths, data, ctx.agent, 'update KPI ' + id + ': ' + oldValue + ' → ' + kpi.value);
-  log('Updated KPI ' + id + ': ' + oldValue + ' → ' + kpi.value);
+  const changed = applyMutation(data, ctx.agent, { op: 'update_kpi', id, value, unit, trend, source, icon });
+  const kpi = changed.data.kpis![id]!;
+  const result = await saveData(ctx.paths, changed.data, ctx.agent, changed.changeNote);
+  log('Updated KPI ' + id + ': ' + changed.oldValue + ' → ' + kpi.value);
   logPublishedUrl(result.publishedUrl);
 };
 
@@ -631,23 +381,7 @@ export const actionInit: ActionHandler = async (ctx, args) => {
       version: CURRENT_DATA_VERSION
     };
   } else {
-    data = {
-      meta: {
-        lastUpdated: now,
-        updateFrequency: 'hourly',
-        version: CURRENT_DATA_VERSION
-      },
-      root: { id, title, type: 'goal', status: 'ongoing', dueDate: null, icon, parent: null, children: [] },
-      tasks: {
-        [id]: {
-          id, title,
-          subtitle: 'Initialized with milestr init',
-          type: 'goal', status: 'ongoing', progress: 0,
-          dueDate: null, icon, parent: null, children: [], activityLog: []
-        }
-      },
-      kpis: {}
-    };
+    data = createDashboardData({ id, title, icon });
   }
 
   await fs.mkdir(path.dirname(targetPath), { recursive: true });
